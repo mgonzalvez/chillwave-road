@@ -27,6 +27,10 @@ export interface TrafficVehicle {
   speed: number;
   /** Cruise speed, world units per second. */
   cruise: number;
+  /** Low-passed speed target (damps car-following oscillation). */
+  targetSmooth: number;
+  /** Hysteresis latch for the following behaviour. */
+  following: boolean;
   /** Position within the loop, world units [0, routeLength). */
   pos: number;
   /** Cooldown before another lane change (prevents flicker). */
@@ -64,6 +68,8 @@ export function createTraffic(seed: number, count: number, baseSpeed: number): T
       laneTarget: lane,
       speed: cruise,
       cruise,
+      targetSmooth: cruise,
+      following: false,
       pos: rng.range(0, 1), // fraction; scaled by caller via routeLength
       changeCooldown: 0,
     });
@@ -71,10 +77,20 @@ export function createTraffic(seed: number, count: number, baseSpeed: number): T
   return out;
 }
 
-/** Spread positions across the loop so traffic is visible immediately. */
+/**
+ * Spread positions across the loop. The fleet is seeded into the first half
+ * of the loop ahead of the starting camera so traffic is visible on load,
+ * then evolves naturally from there.
+ */
 export function seedPositions(vehicles: TrafficVehicle[], routeLength: number): void {
   const rng = createRng(0xc0ffee);
-  for (const v of vehicles) v.pos = rng.range(0, routeLength);
+  const n = vehicles.length;
+  vehicles.forEach((v, i) => {
+    v.pos = wrapMod(
+      routeLength * (0.06 + 0.46 * ((i + 0.5) / n)) + rng.range(-3000, 3000),
+      routeLength,
+    );
+  });
 }
 
 /**
@@ -131,12 +147,17 @@ export function updateTraffic(
     const v = vehicles[i];
     v.changeCooldown = Math.max(0, v.changeCooldown - dt);
 
-    // Car-following within our own lane.
+    // Car-following within our own lane, with hysteresis so the follower
+    // does not oscillate around the trigger gap (the back-and-forth jitter).
     let target = v.cruise;
     const { gap, lead } = gapAhead(v.lane, i);
-    if (lead >= 0 && gap < OVERTAKE_GAP) {
-      target = Math.min(target, vehicles[lead].speed);
-      if (gap < FOLLOW_GAP) target = Math.min(target, vehicles[lead].speed * 0.9);
+    if (lead >= 0) {
+      if (gap < FOLLOW_GAP) v.following = true;
+      else if (gap > FOLLOW_GAP * 1.4) v.following = false;
+      if (v.following && gap < OVERTAKE_GAP) {
+        target = Math.min(target, vehicles[lead].speed);
+        if (gap < FOLLOW_GAP) target = Math.min(target, vehicles[lead].speed * 0.9);
+      }
       // Blocked behind someone slower → look for a faster lane.
       if (gap < OVERTAKE_GAP * 0.6 && v.cruise > vehicles[lead].speed + 1 && v.changeCooldown === 0) {
         for (const dir of [1, -1]) {
@@ -152,8 +173,10 @@ export function updateTraffic(
       }
     }
 
-    // Speed eases toward target (no instant jumps).
-    v.speed += Math.sign(target - v.speed) * Math.min(Math.abs(target - v.speed), 900 * dt);
+    // Exponential, low-passed speed approach: smooth accel/brake, no limit
+    // cycle around the following thresholds.
+    v.targetSmooth += (target - v.targetSmooth) * Math.min(1, 2 * dt);
+    v.speed += (v.targetSmooth - v.speed) * Math.min(1, 3 * dt);
     v.pos = wrapMod(v.pos + v.speed * dt, routeLength);
 
     // Lateral lane interpolation.

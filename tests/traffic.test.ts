@@ -113,6 +113,27 @@ describe('updateTraffic', () => {
     expect(maxJump).toBeLessThanOrEqual(0.09);
   });
 
+  it('speeds do not oscillate (no car-follow limit cycle)', () => {
+    const v = setup();
+    const prev = v.map((c) => c.speed);
+    let flips = 0;
+    let prevDir = 0;
+    const dt = 0.05;
+    for (let t = 0; t < 120; t += dt) {
+      updateTraffic(v, dt, LOOP);
+      v.forEach((c, i) => {
+        const dir = Math.sign(c.speed - prev[i]);
+        if (dir !== 0) {
+          if (prevDir !== 0 && dir !== prevDir) flips++;
+          prevDir = dir;
+        }
+        prev[i] = c.speed;
+      });
+    }
+    console.log('speed direction flips over 120s:', flips);
+    expect(flips).toBeLessThanOrEqual(24);
+  });
+
   it('is deterministic across identical simulations', () => {
     const a = setup();
     const b = setup();

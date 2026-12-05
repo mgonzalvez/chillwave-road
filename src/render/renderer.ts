@@ -339,16 +339,27 @@ export class Renderer {
       const t = segLen > 0 ? clamp((rel - zNear) / segLen, 0, 1) : 1;
       const scale = f.scaleF + (f.scaleN - f.scaleF) * t;
       const xOff = f.xOffN + (f.xOffF - f.xOffN) * t;
-      const worldY = this.route.elevations[segIdx];
+      // Interpolate elevation across the segment like the road rows do;
+      // a constant per-segment elevation pops vehicles at each boundary.
+      const elevA = this.route.elevations[segIdx];
+      const elevB = this.route.elevations[(segIdx + 1) % this.route.segmentCount];
+      const worldY = elevA + (elevB - elevA) * t;
       const y = p.horizonY + scale * (camY - worldY) * halfH;
       const cx = p.width / 2 - xOff * scale * halfW + v.laneOff * p.roadHalfWidth * scale * halfW;
 
       const screenH = sprite.worldH * scale * halfH;
       if (screenH < 3) continue;
-      const screenW = Math.max(1, Math.round((screenH / sprite.day.height) * sprite.day.width));
+      const screenW = Math.max(1, Math.round(sprite.worldW * scale * halfW));
       const h = Math.max(1, Math.round(screenH));
       const sx = Math.round(cx - screenW / 2);
       const sy = Math.round(y - h);
+
+      // Ground shadow first, so the vehicle sits on the road.
+      const shadowH = Math.max(1, Math.round(screenH * 0.08));
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(sx - 1, Math.round(y) - shadowH + 1, screenW + 2, shadowH);
+      ctx.globalAlpha = 1;
 
       const dayAlpha = 1 - darkness;
       if (dayAlpha > 0.02) ctx.drawImage(sprite.day, sx, sy, screenW, h);

@@ -11,7 +11,8 @@ import { VEHICLE_CLASSES, VEHICLE_COLORS } from '../world/traffic';
 export interface VehicleSprite {
   day: HTMLCanvasElement;
   night: HTMLCanvasElement;
-  /** World height in units; width follows the sprite aspect. */
+  /** World dimensions in units (~1 unit = 1 cm). */
+  worldW: number;
   worldH: number;
 }
 
@@ -33,78 +34,83 @@ const TAIL_NIGHT = '#ff5a4a';
 
 type Draw = (ctx: CanvasRenderingContext2D, body: string, shade: string, light: string, tail: string) => void;
 
+// Sprite pixel dims ≈ world size / 10 (1 px ≈ 10 cm), so aspect and world
+// dimensions agree and vehicles sit ~half a lane wide.
 const CLASS_DRAW: Draw[] = [
-  // 0 sedan 20×10
+  // 0 sedan 22×14
   (ctx, body, shade, light, tail) => {
-    ctx.fillStyle = body; ctx.fillRect(0, 4, 20, 5);
-    ctx.fillStyle = light; ctx.fillRect(2, 2, 16, 2);
-    ctx.fillStyle = GLASS; ctx.fillRect(3, 2, 14, 2);
-    ctx.fillStyle = shade; ctx.fillRect(0, 8, 20, 1);
-    ctx.fillStyle = tail; ctx.fillRect(0, 6, 1, 2); ctx.fillRect(19, 6, 1, 2);
-    ctx.fillStyle = WHEEL; ctx.fillRect(1, 9, 3, 1); ctx.fillRect(16, 9, 3, 1);
+    ctx.fillStyle = light; ctx.fillRect(2, 2, 18, 1);
+    ctx.fillStyle = GLASS; ctx.fillRect(2, 3, 18, 3);
+    ctx.fillStyle = body; ctx.fillRect(0, 6, 22, 6);
+    ctx.fillStyle = shade; ctx.fillRect(0, 11, 22, 1);
+    ctx.fillStyle = tail; ctx.fillRect(0, 8, 2, 2); ctx.fillRect(20, 8, 2, 2);
+    ctx.fillStyle = WHEEL; ctx.fillRect(1, 12, 4, 2); ctx.fillRect(17, 12, 4, 2);
   },
-  // 1 coupe 20×8 (low wedge)
+  // 1 coupe 21×12 (low)
   (ctx, body, shade, light, tail) => {
-    ctx.fillStyle = shade; ctx.fillRect(0, 2, 20, 1);
-    ctx.fillStyle = body; ctx.fillRect(0, 3, 20, 4);
-    ctx.fillStyle = GLASS; ctx.fillRect(4, 1, 12, 2);
-    ctx.fillStyle = light; ctx.fillRect(4, 1, 12, 1);
-    ctx.fillStyle = tail; ctx.fillRect(0, 5, 1, 2); ctx.fillRect(19, 5, 1, 2);
-    ctx.fillStyle = WHEEL; ctx.fillRect(2, 7, 3, 1); ctx.fillRect(15, 7, 3, 1);
+    ctx.fillStyle = GLASS; ctx.fillRect(4, 1, 13, 3);
+    ctx.fillStyle = light; ctx.fillRect(4, 1, 13, 1);
+    ctx.fillStyle = body; ctx.fillRect(0, 4, 21, 6);
+    ctx.fillStyle = shade; ctx.fillRect(0, 9, 21, 1);
+    ctx.fillStyle = tail; ctx.fillRect(0, 6, 2, 2); ctx.fillRect(19, 6, 2, 2);
+    ctx.fillStyle = WHEEL; ctx.fillRect(2, 10, 4, 2); ctx.fillRect(15, 10, 4, 2);
   },
-  // 2 hatchback 15×9 (tall window, short body)
+  // 2 hatchback 17×15 (tall glass)
   (ctx, body, shade, light, tail) => {
-    ctx.fillStyle = body; ctx.fillRect(0, 4, 15, 4);
-    ctx.fillStyle = GLASS; ctx.fillRect(2, 1, 11, 3);
-    ctx.fillStyle = light; ctx.fillRect(2, 1, 11, 1);
-    ctx.fillStyle = shade; ctx.fillRect(0, 7, 15, 1);
-    ctx.fillStyle = tail; ctx.fillRect(0, 5, 1, 2); ctx.fillRect(14, 5, 1, 2);
-    ctx.fillStyle = WHEEL; ctx.fillRect(1, 8, 3, 1); ctx.fillRect(11, 8, 3, 1);
+    ctx.fillStyle = GLASS; ctx.fillRect(2, 2, 13, 4);
+    ctx.fillStyle = light; ctx.fillRect(2, 2, 13, 1);
+    ctx.fillStyle = body; ctx.fillRect(0, 6, 17, 7);
+    ctx.fillStyle = shade; ctx.fillRect(0, 12, 17, 1);
+    ctx.fillStyle = tail; ctx.fillRect(0, 8, 2, 2); ctx.fillRect(15, 8, 2, 2);
+    ctx.fillStyle = WHEEL; ctx.fillRect(1, 13, 4, 2); ctx.fillRect(12, 13, 4, 2);
   },
-  // 3 pickup 22×10 (cab over open bed)
+  // 3 pickup 24×19 (cab over open bed)
   (ctx, body, shade, light, tail) => {
-    ctx.fillStyle = GLASS; ctx.fillRect(5, 1, 12, 2);
-    ctx.fillStyle = light; ctx.fillRect(5, 1, 12, 1);
-    ctx.fillStyle = body; ctx.fillRect(4, 3, 14, 2);
-    ctx.fillStyle = body; ctx.fillRect(0, 5, 22, 4);
-    ctx.fillStyle = shade; ctx.fillRect(2, 5, 18, 2); // bed interior
-    ctx.fillStyle = tail; ctx.fillRect(0, 7, 1, 2); ctx.fillRect(21, 7, 1, 2);
-    ctx.fillStyle = WHEEL; ctx.fillRect(1, 9, 3, 1); ctx.fillRect(18, 9, 3, 1);
+    ctx.fillStyle = GLASS; ctx.fillRect(6, 1, 12, 3);
+    ctx.fillStyle = light; ctx.fillRect(6, 1, 12, 1);
+    ctx.fillStyle = body; ctx.fillRect(5, 4, 14, 3);
+    ctx.fillStyle = body; ctx.fillRect(0, 7, 24, 8);
+    ctx.fillStyle = shade; ctx.fillRect(2, 7, 20, 3); // bed interior
+    ctx.fillStyle = tail; ctx.fillRect(0, 11, 2, 2); ctx.fillRect(22, 11, 2, 2);
+    ctx.fillStyle = WHEEL; ctx.fillRect(1, 15, 4, 3); ctx.fillRect(19, 15, 4, 3);
   },
-  // 4 van 18×12 (tall box)
+  // 4 van 20×24 (tall box)
   (ctx, body, shade, light, tail) => {
-    ctx.fillStyle = light; ctx.fillRect(0, 1, 18, 1);
-    ctx.fillStyle = body; ctx.fillRect(0, 2, 18, 9);
-    ctx.fillStyle = GLASS; ctx.fillRect(2, 2, 14, 3);
-    ctx.fillStyle = shade; ctx.fillRect(0, 10, 18, 1);
-    ctx.fillStyle = tail; ctx.fillRect(0, 8, 1, 2); ctx.fillRect(17, 8, 1, 2);
-    ctx.fillStyle = WHEEL; ctx.fillRect(1, 11, 3, 1); ctx.fillRect(14, 11, 3, 1);
+    ctx.fillStyle = light; ctx.fillRect(0, 1, 20, 1);
+    ctx.fillStyle = body; ctx.fillRect(0, 2, 20, 20);
+    ctx.fillStyle = GLASS; ctx.fillRect(2, 3, 16, 4);
+    ctx.fillStyle = shade; ctx.fillRect(0, 21, 20, 1);
+    ctx.fillStyle = tail; ctx.fillRect(0, 16, 2, 2); ctx.fillRect(18, 16, 2, 2);
+    ctx.fillStyle = WHEEL; ctx.fillRect(1, 22, 4, 2); ctx.fillRect(15, 22, 4, 2);
   },
-  // 5 semi 40×13 (box trailer, marker + tail lights)
+  // 5 semi 24×27 (trailer rear)
   (ctx, body, shade, light, tail) => {
-    ctx.fillStyle = body; ctx.fillRect(0, 2, 40, 10);
-    ctx.fillStyle = light; ctx.fillRect(0, 2, 40, 1);
-    ctx.fillStyle = shade; ctx.fillRect(19, 3, 2, 8); // door seam
-    ctx.fillStyle = shade; ctx.fillRect(0, 11, 40, 1);
+    ctx.fillStyle = body; ctx.fillRect(0, 1, 24, 24);
+    ctx.fillStyle = light; ctx.fillRect(0, 1, 24, 1);
+    ctx.fillStyle = shade; ctx.fillRect(11, 2, 2, 22); // door seam
+    ctx.fillStyle = shade; ctx.fillRect(0, 24, 24, 1);
     ctx.fillStyle = '#d0b040'; // marker lights
-    ctx.fillRect(4, 2, 1, 1); ctx.fillRect(19, 2, 2, 1); ctx.fillRect(35, 2, 1, 1);
-    ctx.fillStyle = tail; ctx.fillRect(0, 10, 2, 2); ctx.fillRect(38, 10, 2, 2);
-    ctx.fillStyle = WHEEL; ctx.fillRect(2, 12, 4, 1); ctx.fillRect(18, 12, 4, 1); ctx.fillRect(34, 12, 4, 1);
+    ctx.fillRect(2, 1, 1, 1); ctx.fillRect(11, 1, 2, 1); ctx.fillRect(21, 1, 1, 1);
+    ctx.fillStyle = tail; ctx.fillRect(0, 21, 2, 3); ctx.fillRect(22, 21, 2, 3);
+    ctx.fillStyle = WHEEL; ctx.fillRect(1, 25, 5, 2); ctx.fillRect(10, 25, 5, 2); ctx.fillRect(18, 25, 5, 2);
   },
-  // 6 bus 32×12 (window band)
+  // 6 bus 25×32 (window band)
   (ctx, body, shade, light, tail) => {
-    ctx.fillStyle = light; ctx.fillRect(0, 1, 32, 1);
-    ctx.fillStyle = body; ctx.fillRect(0, 2, 32, 9);
-    ctx.fillStyle = GLASS; ctx.fillRect(1, 3, 30, 3);
-    ctx.fillStyle = shade; ctx.fillRect(0, 10, 32, 1);
-    ctx.fillStyle = tail; ctx.fillRect(0, 8, 1, 2); ctx.fillRect(31, 8, 1, 2);
-    ctx.fillStyle = WHEEL; ctx.fillRect(2, 11, 3, 1); ctx.fillRect(27, 11, 3, 1);
+    ctx.fillStyle = light; ctx.fillRect(0, 1, 25, 1);
+    ctx.fillStyle = body; ctx.fillRect(0, 2, 25, 27);
+    ctx.fillStyle = GLASS; ctx.fillRect(1, 5, 23, 5);
+    ctx.fillStyle = shade; ctx.fillRect(0, 28, 25, 1);
+    ctx.fillStyle = tail; ctx.fillRect(0, 23, 2, 3); ctx.fillRect(23, 23, 2, 3);
+    ctx.fillStyle = WHEEL; ctx.fillRect(2, 29, 4, 3); ctx.fillRect(19, 29, 4, 3);
   },
 ];
 
-const WORLD_HEIGHTS = [480, 420, 440, 500, 620, 900, 700];
-const SPRITE_W = [20, 20, 15, 22, 18, 40, 32];
-const SPRITE_H = [10, 8, 9, 10, 12, 13, 12];
+// World dimensions (units; ~1 unit = 1 cm). Widths keep vehicles about half
+// a lane wide (lane ≈ 500 units); heights are rear-view heights.
+const WORLD_W = [220, 210, 170, 240, 200, 240, 250];
+const WORLD_H = [140, 120, 150, 190, 240, 270, 320];
+const SPRITE_W = [22, 21, 17, 24, 20, 24, 25];
+const SPRITE_H = [14, 12, 15, 19, 24, 27, 32];
 
 export function buildVehicleSprites(): VehicleSprite[][] {
   const out: VehicleSprite[][] = [];
@@ -113,12 +119,10 @@ export function buildVehicleSprites(): VehicleSprite[][] {
     for (let color = 0; color < VEHICLE_COLORS; color++) {
       const bodyHex = BODY_COLORS[color];
       const draw = CLASS_DRAW[cls];
-      const w = SPRITE_W[cls];
-      const h = SPRITE_H[cls];
       const render = (night: boolean): HTMLCanvasElement => {
         const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
+        canvas.width = SPRITE_W[cls];
+        canvas.height = SPRITE_H[cls];
         const cx = canvas.getContext('2d')!;
         cx.imageSmoothingEnabled = false;
         const body = night ? mixColors(bodyHex, '#0a0e18', 0.5) : bodyHex;
@@ -127,7 +131,12 @@ export function buildVehicleSprites(): VehicleSprite[][] {
         draw(cx, body, shade, light, night ? TAIL_NIGHT : TAIL_DAY);
         return canvas;
       };
-      perColor.push({ day: render(false), night: render(true), worldH: WORLD_HEIGHTS[cls] });
+      perColor.push({
+        day: render(false),
+        night: render(true),
+        worldW: WORLD_W[cls],
+        worldH: WORLD_H[cls],
+      });
     }
     out.push(perColor);
   }
