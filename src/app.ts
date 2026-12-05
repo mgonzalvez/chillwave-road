@@ -278,6 +278,7 @@ export class ChillwaveApp {
         segmentsDrawn: this.renderer.currentDrawDistance,
         cityShiftPx: this.renderer.currentCityShift,
         clock: formatClock(this.clock.minutes),
+        visibleTraffic: this.renderer.currentVisibleTraffic,
       });
     }
   };

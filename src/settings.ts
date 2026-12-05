@@ -39,7 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
   clouds: true,
   cityLights: true,
   crt: false,
-  trafficDensity: 4,
+  trafficDensity: 6,
   motionAllowed: false,
 };
 

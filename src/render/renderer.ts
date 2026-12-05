@@ -167,6 +167,13 @@ export class Renderer {
     return this.drawDistance;
   }
 
+  /** Vehicles currently bucketed into the draw pass (debug overlay). */
+  get currentVisibleTraffic(): number {
+    return this.visibleTraffic;
+  }
+
+  private visibleTraffic = 0;
+
   private buildSkylineFor(p: Palette): SkylineLayers {
     return buildSkyline(DEFAULTS.worldSeed + 2, {
       hillColor: p.hill,
@@ -292,12 +299,17 @@ export class Renderer {
       this.buckets[i].length = 0;
     }
     const limit = n * segLen;
+    let visible = 0;
     for (const v of this.traffic) {
       const rel = wrapMod(v.pos - camZ, this.route.length);
       if (rel >= limit) continue;
       const k = Math.floor((rel + frac) / segLen);
-      if (k >= 0 && k < n) this.buckets[k].push(v);
+      if (k >= 0 && k < n) {
+        this.buckets[k].push(v);
+        visible++;
+      }
     }
+    this.visibleTraffic = visible;
   }
 
   /** Draw one bucket far→near inside the segment pass. */

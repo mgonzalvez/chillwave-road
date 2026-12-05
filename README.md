@@ -52,8 +52,9 @@ detail, target fps, stars/clouds/city-lights/CRT, traffic density) persist in
 localStorage and survive corrupt or blocked storage.
 
 Ambient traffic: 0–8 vehicles (sedan, coupe, hatch, pickup, van, semi, bus in
-eight colors) with car-following and lane changes; taillights glow at night.
-Density changes keep a stable subset of the same vehicles.
+eight colors; default 6) with car-following and lane changes; taillights glow
+at night. Density changes keep a stable subset of the same vehicles. The
+`?debug=1` overlay shows a live `traffic` count.
 
 ## Reduced motion
 

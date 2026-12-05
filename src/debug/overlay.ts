@@ -10,6 +10,7 @@ export interface DebugStats {
   segmentsDrawn: number;
   cityShiftPx: number;
   clock: string;
+  visibleTraffic: number;
 }
 
 export interface DebugOverlay {
@@ -34,6 +35,7 @@ export function createDebugOverlay(): DebugOverlay {
       `segments   ${stats.segmentsDrawn}`,
       `cityShift  ${stats.cityShiftPx.toFixed(1)}px`,
       `clock      ${stats.clock}`,
+      `traffic    ${stats.visibleTraffic}`,
     ].join('\n');
   };
 
