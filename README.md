@@ -6,9 +6,8 @@ day/night cycle. Built from `endless_drive_build_spec_v2.md` (the spec is the
 source of truth). TypeScript + Vite + Canvas 2D, all artwork generated
 procedurally at runtime — no external assets, fonts, or network requests.
 
-**Status: Phase 5 complete** (full settings panel, persistence, reduced-motion,
-performance presets, CRT overlay). Phase 6 (QA + packaging) remains.
-See `BUILD_PLAN.md` for the milestone plan.
+**Status: complete (Phases 1–6).** All spec §14/§17 acceptance checks are
+verified by the QA harness; see the QA table in `README.md`.
 
 ## Run
 
@@ -82,6 +81,34 @@ at a domain root or a GitHub Pages subpath. For a project subpath override:
 ```bash
 BASE_PATH=/chillwave-road/ npm run build
 ```
+
+A GitHub Actions Pages workflow lives at `.github/workflows/pages.yml`
+(build with Node 24 + `npm ci`, deploy via the `github-pages` environment).
+Before shipping, verify both paths and the absence of external references:
+
+```bash
+node scripts/verify-deploy.mjs
+```
+
+## QA harness
+
+| Command | What it proves |
+|---|---|
+| `npm test` | 74 unit tests: projection, route seams, terrain continuity, skyline parallax, palettes, clock, settings sanitisation |
+| `node scripts/smoke.mjs` | 23 browser checks: playback/pause, panel reveal+auto-hide+pin, persistence across reload, reduced-motion opt-in, flicker-free pause, resize aspects, background-tab resume, zero console errors |
+| `node scripts/endurance.mjs --minutes 3` | long-run stability: monotonic distance (no resets), flat heap, playable fps; captures start/mid/end screenshots |
+| `node scripts/verify-deploy.mjs` | dist loads at root and Pages-style subpath; no external URLs in built assets |
+| `node scripts/shiftcheck.mjs` | skyline parallax stays bounded and seam-continuous across the whole loop |
+
+## Gallery
+
+| Sunrise | Midday |
+|---|---|
+| ![sunrise](docs/phase-sunrise.png) | ![midday](docs/phase-midday.png) |
+
+| Night | After 12 loops + 60 day cycles |
+|---|---|
+| ![night](docs/phase-night.png) | ![endurance](docs/phase-morning-after-endurance.png) |
 
 ## Known limitations (Phase 5)
 

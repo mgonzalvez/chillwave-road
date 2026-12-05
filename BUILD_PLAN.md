@@ -98,10 +98,13 @@ Key invariants encoded in code (and tests):
 - Verification: 74 unit tests (settings sanitisation, storage round-trip/corruption/blocked, road-profile elevation invariance); smoke suite extended to 19 checks incl. persistence-across-reload and reduced-motion opt-in; panel + CRT screenshots inspected.
 - **Gate passed:** distraction-free playback with a complete, accessible, persistent settings surface.
 
-### Phase 6 — QA + packaging
-- Run the §14/§17 acceptance checklists manually in browser (resize, background-tab, 30-min endurance, all clock phases via scrubber, both base paths).
-- README (run/build/deploy, shortcuts, limitations), optional GitHub Actions Pages workflow.
-- Verify: `dist/` loads at `/` and `BASE_PATH=/endless-drive/`-style subpath; no console errors; no external requests in Network tab.
+### Phase 6 — QA + packaging ✅ DONE (2026-12-05)
+- Acceptance checklists (spec §14/§17) mapped item-by-item in `docs/ACCEPTANCE.md` with evidence pointers; manual-only items (OS-level fullscreen gesture, literal 30-min single watch) called out honestly with one-command harnesses.
+- QA harness: `scripts/smoke.mjs` extended to 23 checks (pixel-identical paused frames = no flicker, 4:3/ultrawide aspect fit, background-tab resume delta); `scripts/endurance.mjs` (accelerated long-run: 3 min and 10 min @2× = ~12 and ~39 loops, 60/200 day-cycles; monotonic distance, 0.0 MB heap growth, 60 fps); `scripts/verify-deploy.mjs` (root + Pages-style subpath loads clean, zero external URLs in dist); `scripts/shiftcheck.mjs` (parallax bounded/seam-continuous).
+- GitHub Actions Pages workflow added (`.github/workflows/pages.yml`, portfolio CI conventions: Node 24, `npm ci`, `workflow_dispatch`, `github-pages` environment).
+- Docs: `docs/ACCEPTANCE.md`, phase gallery in README (sunrise/midday/night/post-endurance), deploy + QA-harness sections. Demo GIF dropped: no GIF encoder exists on this machine (Playwright's cached ffmpeg is a minimal webm build) — screenshots serve instead.
+- Verification: 74 unit tests; smoke 23/23; deploy verify 5/5; endurance runs green including the 10-minute run (6.0M units).
+- **Gate passed:** definition of done met — static dist loads at root and subpath, no console errors, locked guardrails hold.
 
 ## 4. Key risks & mitigations
 

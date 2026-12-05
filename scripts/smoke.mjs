@@ -39,7 +39,8 @@ try {
   if (!up) throw new Error('preview server did not start');
 
   const browser = await chromium.launch({ executablePath: findHeadlessShell() });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -171,6 +172,57 @@ try {
   check('resume opt-in starts motion', rmDist3 > rmDist2, `${rmDist2} -> ${rmDist3}`);
   const noteGone = await page.$eval('#settings-panel .rm-note', (el) => el.hidden);
   check('opt-in note cleared after resume', noteGone);
+
+  // ---- Phase 6: flicker, resize, background-tab resume -------------------
+  // 14. Paused frames are pixel-identical (no per-frame rerolls).
+  await page.emulateMedia({ reducedMotion: null });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForTimeout(800);
+  await page.keyboard.press('Space'); // pause
+  await page.waitForTimeout(400);
+  const box = await page.$eval('#screen', (el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  });
+  // Clip the canvas centre: the debug overlay sits over the top-left corner.
+  const clip = { x: box.x + 200, y: box.y + 200, width: box.width - 400, height: box.height - 400 };
+  const frameA = await page.screenshot({ clip });
+  await page.waitForTimeout(700);
+  const frameB = await page.screenshot({ clip });
+  check('paused frames pixel-identical (no flicker)', Buffer.compare(frameA, frameB) === 0);
+  await page.keyboard.press('Space'); // resume
+
+  // 15. Resize keeps aspect + logical resolution.
+  await page.setViewportSize({ width: 1024, height: 768 }); // 4:3
+  await page.waitForTimeout(300);
+  let canvasBox = await page.$eval('#screen', (el) => ({
+    w: el.width, h: el.height, sw: el.style.width, sh: el.style.height,
+  }));
+  let ratio = parseFloat(canvasBox.sw) / parseFloat(canvasBox.sh);
+  check('4:3 viewport: logical res + 16:9 fit', canvasBox.w === 384 && canvasBox.h === 216 && Math.abs(ratio - 16 / 9) < 0.01, `${canvasBox.sw}x${canvasBox.sh}`);
+  await page.setViewportSize({ width: 2560, height: 1080 }); // ultrawide
+  await page.waitForTimeout(300);
+  canvasBox = await page.$eval('#screen', (el) => ({ sw: el.style.width, sh: el.style.height }));
+  ratio = parseFloat(canvasBox.sw) / parseFloat(canvasBox.sh);
+  check('ultrawide viewport: 16:9 fit', Math.abs(ratio - 16 / 9) < 0.01, `${canvasBox.sw}x${canvasBox.sh}`);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.waitForTimeout(300);
+
+  // 16. Background tab: resume must not teleport the road.
+  const bgPage = await context.newPage();
+  await bgPage.goto(`http://127.0.0.1:${PORT}/?debug=1`, { waitUntil: 'load' });
+  await bgPage.bringToFront();
+  await bgPage.waitForTimeout(1200);
+  await page.bringToFront();
+  await page.waitForTimeout(150);
+  const bt0 = await readDistance();
+  await page.waitForTimeout(200);
+  const bt1 = await readDistance();
+  const delta = bt1 - bt0;
+  // ~200 ms at the persisted speed ≈ 1–3k units; counting the 1.2 s hidden
+  // period would add ≥ 12k.
+  check('background-tab resume does not teleport road', delta > 300 && delta < 6000, `delta=${delta} over ~200ms`);
+  await bgPage.close();
 
   check('no page errors', errors.length === 0, errors.join('; '));
 
