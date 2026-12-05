@@ -71,11 +71,14 @@ Key invariants encoded in code (and tests):
 - Verification: 42 unit tests pass (terrain seam C1 continuity, amplitude/slope bounds, elevation wrap, surface projection); smoke test still 8/8; screenshots at mid-run and at the loop seam (dist=153400) show continuous road, gentle bend, stable horizon; 3-frame motion check shows smooth progression with no popping.
 - **Gate passed:** coherent scaling, lane continuity, seam-free travel.
 
-### Phase 3 — Perpetual city + parallax
-- 3 offscreen city layers (far haze silhouette, mid buildings w/ window grids, near perimeter) generated deterministically from seed; long pattern + hand-authored landmark rectangles to break repetition.
-- Parallax tied to **curve/camera yaw** (not travel distance) so the city never slides like a banner or grows toward arrival.
-- Window-light pattern masks precomputed; stable in space and time (no per-frame flicker).
-- Distant hills layer framing the city, never replacing it.
+### Phase 3 — Perpetual city + parallax ✅ DONE (2026-12-05)
+- Three depth layers on offscreen canvases (built once, seeded): hazy hills (0.25× parallax), far-city silhouette (0.55×), mid-city with window grids + 4 hand-authored landmark kinds (spire, dome, twins, antennaFarm) at 1.0×.
+- Parallax driven by a windowed curvature average (camera yaw), NOT travel distance — city stays forever distant; seam-continuous (window wraps); `cityShift` exposed in the debug overlay and verified numerically via `scripts/shiftcheck.mjs` (≈±14 px at mid-curve, ≈0 on straights, continuous across the loop seam).
+- Window masks precomputed (white pixels on lightable cells) for Phase 4 lighting; day render uses darker glass detail instead.
+- Pure, unit-tested layout generators (buildings/landmarks/hills/parallax) so tests run headless without DOM.
+- Two scale corrections caught by the screenshot gate: first city was 84 px tall (roadside-wall look) → rescaled to a ~23 px silhouette band per spec §5 (36–53% of frame); first parallax factor (9 px/unit) produced a ~3 px dead sway → raised to 40.
+- Verification: 52 unit tests pass; smoke 8/8; screenshots at mid-curve and at the loop seam show a continuous, correctly-proportioned skyline.
+- **Gate passed:** skyline reads as distant, never slides like a banner, never grows toward arrival.
 
 ### Phase 4 — Day/night cycle
 - 8 palette keyframes (spec §8.1: 04:30→00:00) with piecewise interpolation; piecewise LERP in a perceptually-safer space or precomputed ramp tables — verify no muddy midpoints.

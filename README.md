@@ -6,8 +6,9 @@ day/night cycle. Built from `endless_drive_build_spec_v2.md` (the spec is the
 source of truth). TypeScript + Vite + Canvas 2D, all artwork generated
 procedurally at runtime — no external assets, fonts, or network requests.
 
-**Status: Phase 2 complete** (curves, hills, roadside depth — flat-color sky/ground
-still). See `BUILD_PLAN.md` for the milestone plan.
+**Status: Phase 3 complete** (perpetual city skyline + curvature-driven
+parallax; day/night lighting lands in Phase 4). See `BUILD_PLAN.md` for the
+milestone plan.
 
 ## Run
 
@@ -46,8 +47,10 @@ node scripts/smoke.mjs                                          # controls smoke
   pixel edges stay hard and crisp at any scale)
 - `src/render/roadside.ts` + `src/render/sprites.ts` — depth-scaled pixel
   sprites, occluded correctly by hills
-- `src/render/renderer.ts` — layer order: sky → road → roadside (city layers
-  slot in between in Phase 3)
+- `src/render/skyline.ts` — three parallax city layers (hills / far / mid)
+  on offscreen canvases; seeded, seam-continuous curvature-driven parallax;
+  window masks precomputed for the Phase 4 lighting pass
+- `src/render/renderer.ts` — layer order: sky → skyline → road → roadside
 - Logical resolution 384×216, integer-scaled nearest-neighbour fit; the
   canvas never renders at native display resolution.
 
@@ -60,9 +63,9 @@ at a domain root or a GitHub Pages subpath. For a project subpath override:
 BASE_PATH=/chillwave-road/ npm run build
 ```
 
-## Known limitations (Phase 2)
+## Known limitations (Phase 3)
 
-- No skyline, day/night, or traffic yet (Phases 3–4).
+- No day/night cycle yet; window masks exist but windows are unlit (Phase 4).
 - Lamp heads don't glow yet — they light up in Phase 4.
 - Settings panel is minimal (speed + pause); the full panel lands in Phase 5.
 - The 1 px yellow centre line reads "stepped" at some distances — inherent

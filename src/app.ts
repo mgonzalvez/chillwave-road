@@ -147,6 +147,7 @@ export class ChillwaveApp {
         travelDistance: this.travelDistance,
         speedMultiplier: this.speedMultiplier,
         segmentsDrawn: ROAD.drawDistance,
+        cityShiftPx: this.renderer.currentCityShift,
       });
     }
   };

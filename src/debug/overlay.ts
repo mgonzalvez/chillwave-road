@@ -8,6 +8,7 @@ export interface DebugStats {
   travelDistance: number;
   speedMultiplier: number;
   segmentsDrawn: number;
+  cityShiftPx: number;
 }
 
 export interface DebugOverlay {
@@ -30,6 +31,7 @@ export function createDebugOverlay(): DebugOverlay {
       `distance   ${stats.travelDistance.toFixed(0)}`,
       `speed      ${stats.speedMultiplier.toFixed(2)}x`,
       `segments   ${stats.segmentsDrawn}`,
+      `cityShift  ${stats.cityShiftPx.toFixed(1)}px`,
     ].join('\n');
   };
 
