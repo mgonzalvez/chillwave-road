@@ -126,10 +126,32 @@ const CENTER_LINE_HALF = 0.014;
 const CENTER_LINE_GAP = 0.05;
 const SHOULDER_OUTER = 1.18;
 
+export interface RowRange {
+  top: number;
+  rowEnd: number;
+}
+
+/**
+ * Row rasterisation range for one segment, given the previous (farther)
+ * segment's rowEnd. Pure so the tiling invariants are unit-testable:
+ *  - only the farthest segment extends up to the horizon (top = min(...)),
+ *  - nearer segments never start above their own projection, so they can
+ *    never repaint rows that belong to farther geometry (sprite wipe bug).
+ */
+export function segmentRowRange(
+  f: SegmentFrame,
+  params: ProjectionParams,
+  prevEnd: number,
+): RowRange | null {
+  const rowStart = Math.round(f.yF);
+  const rowEnd = Math.min(Math.round(f.yN), params.height);
+  if (rowEnd <= rowStart) return null;
+  return { top: Math.min(rowStart, prevEnd), rowEnd };
+}
+
 /** Paint one segment's scanlines. Call far→near for correct occlusion.
- *  `prevEnd` is the previous (farther) segment's rowEnd: the farthest
- *  segment extends up to the horizon line so the skyline base always sits
- *  on ground; nearer segments never start above their own projection. */
+ *  `prevEnd` is the previous (farther) segment's rowEnd; returns this
+ *  segment's rowEnd so the renderer can chain the ranges. */
 export function paintSegmentRows(
   ctx: CanvasRenderingContext2D,
   s: { route: Route; params: ProjectionParams; palette: Palette },
@@ -140,11 +162,9 @@ export function paintSegmentRows(
   const R = p.roadHalfWidth;
   const halfW = p.width / 2;
 
-  const rowStart = Math.round(f.yF);
-  const rowEnd = Math.min(Math.round(f.yN), p.height);
-  if (rowEnd <= rowStart) return prevEnd;
-
-  const top = Math.min(rowStart, prevEnd);
+  const range = segmentRowRange(f, p, prevEnd);
+  if (!range) return prevEnd;
+  const { top, rowEnd } = range;
 
   const groundColor = f.shade === 0 ? palette.groundA : palette.groundB;
   const rumbleColor = f.dashOn ? palette.rumbleA : palette.rumbleB;

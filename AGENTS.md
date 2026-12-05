@@ -1,0 +1,79 @@
+# Chillwave Road — Agent Guidelines
+
+## Project overview
+
+A hypnotic browser screensaver: pseudo-3D SNES-era highway toward a
+perpetual pixel-art city with a full day/night cycle. TypeScript + Vite +
+Canvas 2D, all art procedural at runtime (no external assets, fonts, or
+network requests). Static site, GitHub Pages ready (relative Vite base).
+
+Specs: `endless_drive_build_spec_v2.md` (v2 locked decisions) and
+`PLAN_V3.md` (arcade addendum: mode split, traffic, cars, HUD). Build
+history and milestone status: `BUILD_PLAN.md` / `PLAN_V3.md`.
+Acceptance mapping: `docs/ACCEPTANCE.md`.
+
+## Commands
+
+```bash
+npm run dev                      # http://localhost:5173
+npm run build                    # tsc --noEmit + vite build → dist/
+npm run test                     # vitest
+node scripts/smoke.mjs           # 24 browser checks (needs a build)
+node scripts/endurance.mjs --minutes 3
+node scripts/verify-deploy.mjs   # root + subpath + no external URLs
+node scripts/shiftcheck.mjs      # parallax bounds/seam
+```
+
+QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`.
+
+## Architecture invariants (do not break)
+
+1. **Row tiling**: `segmentRowRange` chains `prevEnd` far→near; only the
+   farthest segment may extend up to the horizon. Every segment painting
+   from the horizon downward would repaint rows (and sprites) belonging to
+   farther geometry. Guarded by `tests/roadTiling.test.ts`.
+2. **Painter order**: per segment, far→near: `paintSegmentRows` then
+   `paintSegmentSprites`. Sprites must never be drawn before nearer
+   segments' ground bands.
+3. **Seeded world**: all randomness via `createRng(seed)`; scenery uses a
+   separate seed so posts/lamps layout is stable across feature additions.
+4. **Seam continuity**: route length is a multiple of marking periods;
+   curvature/elevation are C1/seamless by construction (tested).
+5. **No per-frame allocation**: frames go into a reused scratch array;
+   sprites are pre-rendered offscreen canvases.
+6. **Screensaver mode is the default** and must stay visually identical to
+   v2's locked decisions; arcade features are opt-in.
+
+## Verification protocol (learned the hard way — Phase 7 sprite wipe)
+
+A one-line clamp applied to *every* road segment made nearer segments
+repaint all rows, wiping every roadside sprite and causing flickering rows
+and flattened curves. Screenshots I inspected still showed a correct scene
+because I checked the wrong crops/frames. Rules that prevent a repeat:
+
+1. **Assert content, not draw calls.** `drawImage` being called says nothing
+   about pixels. Smoke tests sample the live canvas (`getImageData`) for
+   expected colors (see the tree-canopy content check). `tests/paintprobe.test.ts`
+   runs the real painter against a stub ctx across profiles/distances.
+2. **Unit-test the invariants, not just the happy path.** Any change to
+   row/segment geometry must keep `tests/roadTiling.test.ts` green
+   (exact chaining, horizon floor, monotonic rowEnd, bottom coverage).
+3. **Label every screenshot with the build it came from.** Unlabeled shots
+   from different builds caused misattribution during the diagnosis. Name
+   them `shots/<phase>-<desc>-<dist>.png` or regenerate fresh per check.
+4. **On a visual regression, bisect builds, not memories.** Rebuild the
+   previous commit and diff screenshots before reasoning about code.
+5. **After fixing a visual artifact, re-inspect the WHOLE frame**, not just
+   the region that motivated the fix (the sprite wipe was visible in the
+   same screenshot that showed the fixed horizon).
+6. **Clamp/constraint edits are per-instance by default.** If a constraint
+   should apply to one instance (e.g. the farthest segment), say so in code
+   and test both the applied and non-applied cases.
+
+## Conventions
+
+- Vanilla TS + Vite; no runtime dependencies; no external CDNs.
+- `.npmrc` pins `registry.npmjs.org` (machine default mirror breaks CI).
+- Relative Vite base (`./`) so one build works at root and Pages subpath.
+- Logical resolution 384×216; never render at native display resolution.
+- Personal project: commits under mgonzalvez@gmail.com only.

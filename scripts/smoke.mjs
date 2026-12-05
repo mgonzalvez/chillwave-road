@@ -192,6 +192,22 @@ try {
   check('paused frames pixel-identical (no flicker)', Buffer.compare(frameA, frameB) === 0);
   await page.keyboard.press('Space'); // resume
 
+  // 14b. Canvas CONTENT check: trees must actually paint pixels (guards the
+  // sprite-wipe class of bug end-to-end, not just draw calls).
+  await page.goto(`http://127.0.0.1:${PORT}/?debug=1&clock=fixed&time=12:00&dist=20000`, { waitUntil: 'load' });
+  await page.waitForTimeout(700);
+  const canopyPixels = await page.evaluate(() => {
+    const ctx = document.querySelector('#screen').getContext('2d');
+    const img = ctx.getImageData(10, 108, 80, 108).data;
+    let count = 0;
+    for (let i = 0; i < img.length; i += 4) {
+      // day canopy #3f7a44 with tolerance
+      if (Math.abs(img[i] - 63) <= 8 && Math.abs(img[i + 1] - 122) <= 8 && Math.abs(img[i + 2] - 68) <= 8) count++;
+    }
+    return count;
+  });
+  check('tree pixels present on canvas (content check)', canopyPixels > 10, `canopy px=${canopyPixels}`);
+
   // 15. Resize keeps aspect + logical resolution.
   await page.setViewportSize({ width: 1024, height: 768 }); // 4:3
   await page.waitForTimeout(300);
