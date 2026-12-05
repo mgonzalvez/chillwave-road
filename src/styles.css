@@ -63,6 +63,67 @@ body.ui-visible #settings-panel {
   gap: 8px;
 }
 
+#settings-panel .row select {
+  grid-column: 1 / -1;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid #3a4152;
+  border-radius: 6px;
+  background: #1b2130;
+  color: #e8e8ea;
+  font-size: 12px;
+}
+
+#settings-panel .checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+}
+
+#settings-panel .check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#settings-panel .check input {
+  accent-color: #9fd0a8;
+}
+
+#settings-panel .buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+#settings-panel .rm-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #9fd0a8;
+}
+
+#settings-panel button:focus-visible,
+#settings-panel select:focus-visible,
+#settings-panel input:focus-visible {
+  outline: 2px solid #9fd0a8;
+  outline-offset: 2px;
+}
+
+/* Soft CRT overlay (off by default; CSS-only, spec §10). */
+body.crt::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.35) 100%);
+  z-index: 10;
+}
+
 #settings-panel .row span:first-child {
   grid-column: 1;
 }

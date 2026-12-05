@@ -1,70 +1,259 @@
 /**
- * Minimal settings affordance (Phase 1 scope). The full keyboard-operable
- * panel arrives in Phase 5; for now this provides the speed control and
- * pause toggle required by the Phase 1 milestone, hidden behind a pointer
- * reveal with a 3s auto-hide (handled by the app).
+ * Settings panel (spec §10). Keyboard-operable, labelled controls; the app
+ * owns visibility (pointer reveal / S key) and this module owns the DOM.
+ * Every control reports through a single onChange(patch) callback so the
+ * app can merge, persist and apply changes in one place.
  */
 
-import { SPEED } from '../config';
+import { DAY_LENGTHS, type Settings } from '../settings';
+import { formatClock } from '../sim/clock';
 
 export interface SettingsCallbacks {
-  onSpeedMultiplier(multiplier: number): void;
-  onPauseChange(paused: boolean): void;
+  onChange(patch: Partial<Settings>): void;
+  /** Any interaction inside the panel — keeps it from auto-hiding. */
+  onInteract(): void;
+  onPauseToggle(): void;
+  onFullscreen(): void;
+  onRestoreDefaults(): void;
 }
 
 export interface SettingsPanel {
   el: HTMLElement;
-  /** Reflect external state changes (e.g. Space key) into the controls. */
-  sync(paused: boolean, speedMultiplier: number): void;
+  /** Reflect external state (pause, restore defaults, clock ticks). */
+  sync(settings: Settings, paused: boolean): void;
+  /** Show/hide the reduced-motion opt-in note. */
+  setReducedMotionNote(show: boolean): void;
 }
 
-export function createSettingsPanel(callbacks: SettingsCallbacks): SettingsPanel {
+function row(labelText: string, control: HTMLElement): HTMLLabelElement {
+  const label = document.createElement('label');
+  label.className = 'row';
+  const span = document.createElement('span');
+  span.textContent = labelText;
+  label.append(span, control);
+  return label;
+}
+
+export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
   const el = document.createElement('div');
   el.id = 'settings-panel';
   el.setAttribute('role', 'group');
-  el.setAttribute('aria-label', 'Playback settings');
+  el.setAttribute('aria-label', 'Chillwave Road settings');
 
-  const speedRow = document.createElement('label');
-  speedRow.className = 'row';
-  const speedLabel = document.createElement('span');
-  speedLabel.textContent = 'Speed';
-  const speedValue = document.createElement('output');
-  speedValue.textContent = `${SPEED.minMultiplier}–${SPEED.maxMultiplier}`;
-  const slider = document.createElement('input');
-  slider.type = 'range';
-  slider.min = String(SPEED.minMultiplier);
-  slider.max = String(SPEED.maxMultiplier);
-  slider.step = '0.05';
-  slider.value = '1';
-  slider.setAttribute('aria-label', 'Speed multiplier');
-  const readout = document.createElement('span');
-  readout.className = 'readout';
-  readout.textContent = '1.00×';
-  slider.addEventListener('input', () => {
-    const m = Number(slider.value);
-    readout.textContent = `${m.toFixed(2)}×`;
-    callbacks.onSpeedMultiplier(m);
+  const interact = (): void => cb.onInteract();
+
+  // Speed -------------------------------------------------------------
+  const speedSlider = document.createElement('input');
+  speedSlider.type = 'range';
+  speedSlider.min = '0.25';
+  speedSlider.max = '2';
+  speedSlider.step = '0.05';
+  speedSlider.setAttribute('aria-label', 'Speed multiplier');
+  const speedReadout = document.createElement('output');
+  speedReadout.className = 'readout';
+  speedSlider.addEventListener('input', () => {
+    interact();
+    cb.onChange({ speedMultiplier: Number(speedSlider.value) });
   });
-  speedRow.append(speedLabel, readout);
-  speedRow.append(slider);
+  const speedRow = row('Speed', speedSlider);
+  speedRow.append(speedReadout);
 
+  // Day length --------------------------------------------------------
+  const dayLen = document.createElement('select');
+  dayLen.setAttribute('aria-label', 'Day length');
+  for (const m of DAY_LENGTHS) {
+    const opt = document.createElement('option');
+    opt.value = String(m);
+    opt.textContent = `${m} min`;
+    dayLen.append(opt);
+  }
+  dayLen.addEventListener('change', () => {
+    interact();
+    cb.onChange({ dayLengthMinutes: Number(dayLen.value) });
+  });
+
+  // Time mode ---------------------------------------------------------
+  const mode = document.createElement('select');
+  mode.setAttribute('aria-label', 'Time mode');
+  for (const [v, t] of [
+    ['simulated', 'Accelerated cycle'],
+    ['fixed', 'Fixed time'],
+    ['system', 'System clock'],
+  ] as const) {
+    const opt = document.createElement('option');
+    opt.value = v;
+    opt.textContent = t;
+    mode.append(opt);
+  }
+  mode.addEventListener('change', () => {
+    interact();
+    cb.onChange({ clockMode: mode.value as Settings['clockMode'] });
+  });
+
+  // Time-of-day scrubber ---------------------------------------------
+  const scrub = document.createElement('input');
+  scrub.type = 'range';
+  scrub.min = '0';
+  scrub.max = '1435';
+  scrub.step = '5';
+  scrub.setAttribute('aria-label', 'Time of day');
+  const scrubReadout = document.createElement('output');
+  scrubReadout.className = 'readout';
+  scrub.addEventListener('input', () => {
+    interact();
+    const m = Number(scrub.value);
+    scrubReadout.textContent = formatClock(m);
+    // Scrubbing previews a phase: hold it fixed until a mode is chosen.
+    cb.onChange({ clockMode: 'fixed', timeMinutes: m });
+  });
+  const scrubRow = row('Time of day', scrub);
+  scrubRow.append(scrubReadout);
+
+  // Road profile ------------------------------------------------------
+  const profile = document.createElement('select');
+  profile.setAttribute('aria-label', 'Road profile');
+  for (const [v, t] of [
+    ['straight', 'Mostly straight'],
+    ['gentle-winding', 'Gentle winding'],
+  ] as const) {
+    const opt = document.createElement('option');
+    opt.value = v;
+    opt.textContent = t;
+    profile.append(opt);
+  }
+  profile.addEventListener('change', () => {
+    interact();
+    cb.onChange({ roadProfile: profile.value as Settings['roadProfile'] });
+  });
+
+  // Detail + fps ------------------------------------------------------
+  const detail = document.createElement('select');
+  detail.setAttribute('aria-label', 'Visual detail');
+  for (const v of ['low', 'medium', 'high'] as const) {
+    const opt = document.createElement('option');
+    opt.value = v;
+    opt.textContent = v;
+    detail.append(opt);
+  }
+  detail.addEventListener('change', () => {
+    interact();
+    cb.onChange({ detail: detail.value as Settings['detail'] });
+  });
+
+  const fps = document.createElement('select');
+  fps.setAttribute('aria-label', 'Target frame rate');
+  for (const v of [30, 60] as const) {
+    const opt = document.createElement('option');
+    opt.value = String(v);
+    opt.textContent = `${v} fps`;
+    fps.append(opt);
+  }
+  fps.addEventListener('change', () => {
+    interact();
+    cb.onChange({ targetFps: Number(fps.value) as 30 | 60 });
+  });
+
+  // Atmosphere toggles --------------------------------------------------
+  const toggleKeys = ['stars', 'clouds', 'cityLights', 'crt'] as const;
+  const toggleLabels: Record<(typeof toggleKeys)[number], string> = {
+    stars: 'Stars',
+    clouds: 'Clouds',
+    cityLights: 'City lights',
+    crt: 'CRT overlay',
+  };
+  const toggleInputs = {} as Record<(typeof toggleKeys)[number], HTMLInputElement>;
+  const checks = document.createElement('div');
+  checks.className = 'checks';
+  for (const key of toggleKeys) {
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.id = `setting-${key}`;
+    input.addEventListener('change', () => {
+      interact();
+      cb.onChange({ [key]: input.checked } as Partial<Settings>);
+    });
+    const label = document.createElement('label');
+    label.className = 'check';
+    label.htmlFor = input.id;
+    label.append(input, document.createTextNode(toggleLabels[key]));
+    checks.append(label);
+    toggleInputs[key] = input;
+  }
+
+  // Buttons ---------------------------------------------------------------
   const pauseBtn = document.createElement('button');
   pauseBtn.type = 'button';
-  pauseBtn.textContent = 'Pause';
   pauseBtn.addEventListener('click', () => {
-    const paused = pauseBtn.textContent === 'Pause';
-    pauseBtn.textContent = paused ? 'Resume' : 'Pause';
-    callbacks.onPauseChange(paused);
+    interact();
+    cb.onPauseToggle();
     pauseBtn.blur();
   });
+  const fsBtn = document.createElement('button');
+  fsBtn.type = 'button';
+  fsBtn.textContent = 'Fullscreen';
+  fsBtn.addEventListener('click', () => {
+    interact();
+    cb.onFullscreen();
+    fsBtn.blur();
+  });
+  const resetBtn = document.createElement('button');
+  resetBtn.type = 'button';
+  resetBtn.textContent = 'Restore defaults';
+  resetBtn.addEventListener('click', () => {
+    interact();
+    cb.onRestoreDefaults();
+    resetBtn.blur();
+  });
+  const buttons = document.createElement('div');
+  buttons.className = 'buttons';
+  buttons.append(pauseBtn, fsBtn, resetBtn);
 
-  el.append(speedRow, pauseBtn);
+  const rmNote = document.createElement('p');
+  rmNote.className = 'rm-note';
+  rmNote.hidden = true;
+  rmNote.textContent =
+    'Your system prefers reduced motion, so the scene starts still. Press Resume (or Space) for full animation.';
 
-  const sync = (paused: boolean, speedMultiplier: number): void => {
+  el.append(
+    speedRow,
+    row('Day length', dayLen),
+    row('Time mode', mode),
+    scrubRow,
+    row('Road', profile),
+    row('Detail', detail),
+    row('Target fps', fps),
+    checks,
+    buttons,
+    rmNote,
+  );
+
+  // Keep the panel open while the pointer is inside it.
+  el.addEventListener('pointerenter', interact);
+  el.addEventListener('pointerdown', interact);
+
+  const sync = (s: Settings, paused: boolean): void => {
+    const togglesSync = (input: HTMLInputElement, value: boolean): void => {
+      input.checked = value;
+    };
+    speedSlider.value = String(s.speedMultiplier);
+    speedReadout.textContent = `${s.speedMultiplier.toFixed(2)}×`;
+    dayLen.value = String(s.dayLengthMinutes);
+    mode.value = s.clockMode;
+    scrub.value = String(Math.round(s.timeMinutes / 5) * 5);
+    scrubReadout.textContent = formatClock(s.timeMinutes);
+    profile.value = s.roadProfile;
+    detail.value = s.detail;
+    fps.value = String(s.targetFps);
+    togglesSync(toggleInputs.stars, s.stars);
+    togglesSync(toggleInputs.clouds, s.clouds);
+    togglesSync(toggleInputs.cityLights, s.cityLights);
+    togglesSync(toggleInputs.crt, s.crt);
     pauseBtn.textContent = paused ? 'Resume' : 'Pause';
-    slider.value = String(speedMultiplier);
-    readout.textContent = `${speedMultiplier.toFixed(2)}×`;
   };
 
-  return { el, sync };
+  const setReducedMotionNote = (show: boolean): void => {
+    rmNote.hidden = !show;
+  };
+
+  return { el, sync, setReducedMotionNote };
 }

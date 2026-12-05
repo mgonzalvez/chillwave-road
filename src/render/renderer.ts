@@ -10,8 +10,9 @@
  * night lighting follows each phase without per-frame rasterisation cost.
  */
 
-import { DEFAULTS, FEATURES, PROJECTION, ROAD, TERRAIN } from '../config';
+import { DEFAULTS, DETAIL_PRESETS, FEATURES, PROJECTION, ROAD, ROAD_PROFILES, TERRAIN } from '../config';
 import { clamp } from '../math/interpolation';
+import type { Settings } from '../settings';
 import { createProjectionParams, type ProjectionParams } from '../math/projection';
 import { createRng } from '../world/seededRandom';
 import { createFeatures, type RoadsideFeature } from '../world/features';
@@ -37,24 +38,50 @@ interface Cloud {
 }
 
 export class Renderer {
-  readonly route: Route;
+  route!: Route;
   readonly params: ProjectionParams;
-  private readonly features: RoadsideFeature[][];
+  private features!: RoadsideFeature[][];
   private readonly sprites: SpriteSet;
   private skyline: SkylineLayers;
   private skylineKey = '';
-  private readonly skylineShift: Float64Array;
-  private readonly stars: Star[];
-  private readonly clouds: Cloud[];
+  private skylineShift!: Float64Array;
+  private stars!: Star[];
+  private clouds!: Cloud[];
+  private drawDistance!: number;
+  private hazeOn!: boolean;
+  private settings: Settings;
+  private showStars = true;
+  private showClouds = true;
+  private showCityLights = true;
   private lastCityShift = 0;
 
-  constructor() {
+  constructor(settings: Settings) {
+    this.settings = settings;
+    this.sprites = createSprites();
+    this.params = createProjectionParams(DEFAULTS.logicalWidth, DEFAULTS.logicalHeight, {
+      fieldOfView: PROJECTION.fieldOfView,
+      cameraHeight: PROJECTION.cameraHeight,
+      roadHalfWidth: PROJECTION.roadHalfWidth,
+      horizonFraction: PROJECTION.horizonFraction,
+    });
+    this.initWorld();
+    this.skyline = this.buildSkylineFor(paletteAt(720));
+  }
+
+  /**
+   * (Re)build everything derived from the route: terrain, roadside
+   * features, parallax table, and the star/cloud fields sized by the
+   * detail preset. Elevation is seed-determined and identical across road
+   * profiles (curve generation consumes the same RNG draws), so switching
+   * profiles only changes curvature.
+   */
+  private initWorld(): void {
     this.route = createRoute({
       seed: DEFAULTS.worldSeed,
       segmentCount: ROAD.segmentCount,
       segmentLength: ROAD.segmentLength,
       dashPeriod: ROAD.dashPeriod,
-      maxCurve: TERRAIN.maxCurve,
+      maxCurve: ROAD_PROFILES[this.settings.roadProfile],
       hillAmps: TERRAIN.hillAmps,
     });
     this.features = createFeatures(
@@ -67,24 +94,25 @@ export class Renderer {
         lampSpacingMax: FEATURES.lampSpacingMax,
       },
     );
-    this.sprites = createSprites();
-    this.params = createProjectionParams(DEFAULTS.logicalWidth, DEFAULTS.logicalHeight, {
-      fieldOfView: PROJECTION.fieldOfView,
-      cameraHeight: PROJECTION.cameraHeight,
-      roadHalfWidth: PROJECTION.roadHalfWidth,
-      horizonFraction: PROJECTION.horizonFraction,
-    });
+    // Parallax from windowed local curvature (camera yaw), seam-continuous.
+    // 40 px per unit of windowed curvature keeps the city gently aligned
+    // with bends (~10–15 px at mid-curve) without ever sliding like a banner.
+    this.skylineShift = computeCurvatureShift(this.route.curves, 60, 40);
+
+    const detail = DETAIL_PRESETS[this.settings.detail];
+    this.drawDistance = detail.drawDistance;
+    this.hazeOn = detail.haze;
 
     // Seeded static star field and cloud banks (no per-frame RNG).
     const starRng = createRng(DEFAULTS.worldSeed + 3);
-    this.stars = Array.from({ length: 110 }, () => ({
+    this.stars = Array.from({ length: detail.stars }, () => ({
       x: starRng.int(0, this.params.width - 1),
       y: starRng.int(0, this.params.horizonY - 8),
       brightness: starRng.range(0.4, 1),
     }));
 
     const cloudRng = createRng(DEFAULTS.worldSeed + 4);
-    this.clouds = Array.from({ length: 7 }, () => {
+    this.clouds = Array.from({ length: detail.clouds }, () => {
       const w = cloudRng.int(16, 34);
       const rects = [
         { dx: 0, dy: 0, w, h: cloudRng.int(3, 4) },
@@ -97,12 +125,23 @@ export class Renderer {
         rects,
       };
     });
+  }
 
-    // Parallax from windowed local curvature (camera yaw), seam-continuous.
-    // 40 px per unit of windowed curvature keeps the city gently aligned
-    // with bends (~10–15 px at mid-curve) without ever sliding like a banner.
-    this.skylineShift = computeCurvatureShift(this.route.curves, 60, 40);
-    this.skyline = this.buildSkylineFor(paletteAt(720));
+  /** Apply a new settings object (spec §10 controls). */
+  applySettings(s: Settings): void {
+    const prev = this.settings;
+    this.settings = s;
+    if (s.roadProfile !== prev.roadProfile || s.detail !== prev.detail) {
+      this.initWorld();
+    }
+    this.showStars = s.stars;
+    this.showClouds = s.clouds;
+    this.showCityLights = s.cityLights;
+  }
+
+  /** Draw distance actually in use (debug overlay). */
+  get currentDrawDistance(): number {
+    return this.drawDistance;
   }
 
   private buildSkylineFor(p: Palette): SkylineLayers {
@@ -141,7 +180,7 @@ export class Renderer {
     ctx.fillRect(0, 0, width, horizonY + 1);
 
     // Stars (static field, no twinkle; fade in after dusk).
-    if (palette.starAlpha > 0.02) {
+    if (this.showStars && palette.starAlpha > 0.02) {
       ctx.fillStyle = '#e8ecf2';
       for (const s of this.stars) {
         ctx.globalAlpha = palette.starAlpha * s.brightness;
@@ -154,7 +193,7 @@ export class Renderer {
     this.drawCelestial(ctx, palette);
 
     // Cloud banks with independent slow drift.
-    if (palette.cloudAlpha > 0.02) {
+    if (this.showClouds && palette.cloudAlpha > 0.02) {
       const drift = minutes * 0.5;
       ctx.fillStyle = palette.cloud;
       ctx.globalAlpha = palette.cloudAlpha;
@@ -172,10 +211,12 @@ export class Renderer {
     // Perpetual city: hills → far city → mid city (+ window glow).
     const cityShift = this.skylineShift[segmentIndexAt(camZ, this.route)];
     this.lastCityShift = cityShift;
-    drawSkyline(ctx, this.skyline, this.params, cityShift, palette.windowGlow);
+    const windowGlow = this.showCityLights ? palette.windowGlow : 0;
+    const lampGlow = this.showCityLights ? palette.lampGlow : 0;
+    drawSkyline(ctx, this.skyline, this.params, cityShift, windowGlow);
 
     // Horizon haze at sunrise/sunset, in front of the city.
-    if (palette.hazeAlpha > 0.02) {
+    if (this.hazeOn && palette.hazeAlpha > 0.02) {
       const haze = ctx.createLinearGradient(0, horizonY - 16, 0, horizonY + 1);
       const tint = mixColors(palette.skyBottom, '#ffffff', 0.25);
       haze.addColorStop(0, 'rgba(255,255,255,0)');
@@ -193,7 +234,7 @@ export class Renderer {
         camY,
         route: this.route,
         params: this.params,
-        drawDistance: ROAD.drawDistance,
+        drawDistance: this.drawDistance,
         nearClip: PROJECTION.nearClip,
         features: this.features,
       },
@@ -203,7 +244,7 @@ export class Renderer {
     // Far → near: nearer geometry occludes farther geometry (hills, sprites).
     for (let k = n - 1; k >= 0; k--) {
       paintSegmentRows(ctx, { route: this.route, params: this.params, palette }, frames[k]);
-      paintSegmentSprites(ctx, this.params, this.sprites, frames[k], palette.lampGlow);
+      paintSegmentSprites(ctx, this.params, this.sprites, frames[k], lampGlow);
     }
   }
 

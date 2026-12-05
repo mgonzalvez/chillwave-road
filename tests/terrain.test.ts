@@ -95,4 +95,32 @@ describe('createRoute terrain integration', () => {
     expect(route.elevations.length).toBe(ROAD.segmentCount);
     expect(route.curves[0]).toBe(0);
   });
+
+  it('keeps elevation identical across road profiles (same RNG consumption)', () => {
+    const winding = createRoute({
+      seed: DEFAULTS.worldSeed,
+      segmentCount: ROAD.segmentCount,
+      segmentLength: ROAD.segmentLength,
+      dashPeriod: ROAD.dashPeriod,
+      maxCurve: 3,
+      hillAmps: TERRAIN.hillAmps,
+    });
+    const straight = createRoute({
+      seed: DEFAULTS.worldSeed,
+      segmentCount: ROAD.segmentCount,
+      segmentLength: ROAD.segmentLength,
+      dashPeriod: ROAD.dashPeriod,
+      maxCurve: 0.5,
+      hillAmps: TERRAIN.hillAmps,
+    });
+    expect(Array.from(straight.elevations)).toEqual(Array.from(winding.elevations));
+    expect(Array.from(straight.curves)).not.toEqual(Array.from(winding.curves));
+    let maxWinding = 0;
+    let maxStraight = 0;
+    for (let i = 0; i < winding.curves.length; i++) {
+      maxWinding = Math.max(maxWinding, Math.abs(winding.curves[i]));
+      maxStraight = Math.max(maxStraight, Math.abs(straight.curves[i]));
+    }
+    expect(maxStraight).toBeLessThan(maxWinding);
+  });
 });

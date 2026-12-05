@@ -89,10 +89,14 @@ Key invariants encoded in code (and tests):
 - Verification: 65 unit tests; smoke 8/8; screenshots at 04:45/06:00/12:00/17:30/19:15/21:30/00:30 all read correctly (sunrise violet-coral, golden haze, sunset indigo-orange, night lit windows, deep-night star density).
 - **Gate passed:** dusk/dawn are gradual wow-moments with no popping; city stays legible at every phase.
 
-### Phase 5 — Screensaver polish
-- Settings panel (speed, day length, clock mode, time scrubber, road profile, detail level, star/cloud/light toggles, CRT overlay, restore defaults); keyboard-operable, auto-hiding.
-- Fullscreen (F) via gesture, pause (Space), settings (S), Esc; `?debug=1` overlay.
-- `prefers-reduced-motion` → still scene + explicit opt-in; `document.hidden` throttle; dt clamp on resume; resize/letterbox for 16:9/16:10/ultrawide/4:3; corrupt-storage fallback.
+### Phase 5 — Screensaver polish ✅ DONE (2026-12-05)
+- Full settings panel (spec §10): speed 0.25–2.0×, day length 3/6/12/24/60 min, time mode (accelerated / fixed / system), time-of-day scrubber, road profile (mostly straight / gentle winding), detail low/medium/high, target fps 30/60, stars/clouds/city-lights/CRT toggles, pause/fullscreen/restore-defaults. Keyboard-operable with focus styles; S pins, Esc closes; pointer-in-panel suppresses auto-hide.
+- Persistence via `controls/storage.ts` with per-field sanitisation (corrupt or blocked storage falls back to defaults, never bricks the app); settings object is replaced (not mutated) so renderer change-detection works — caught by the fps/detail probe when detail presets silently failed to apply.
+- `prefers-reduced-motion` → still scene on load + opt-in note in panel; resuming records `motionAllowed` and clears the note.
+- Detail presets drive draw distance / star & cloud counts / haze; target-fps gate caps rendering without throttling simulation (verified 60 → ~30 fps, segments 240 → 120).
+- CRT overlay is CSS-only (scanlines + vignette), off by default.
+- Verification: 74 unit tests (settings sanitisation, storage round-trip/corruption/blocked, road-profile elevation invariance); smoke suite extended to 19 checks incl. persistence-across-reload and reduced-motion opt-in; panel + CRT screenshots inspected.
+- **Gate passed:** distraction-free playback with a complete, accessible, persistent settings surface.
 
 ### Phase 6 — QA + packaging
 - Run the §14/§17 acceptance checklists manually in browser (resize, background-tab, 30-min endurance, all clock phases via scrubber, both base paths).

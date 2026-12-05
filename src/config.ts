@@ -47,6 +47,21 @@ export const TERRAIN = {
   hillAmps: [320, 140, 50] as [number, number, number],
 } as const;
 
+/** Road profile presets (spec §10: mostly straight / gentle winding). */
+export const ROAD_PROFILES = {
+  straight: 0.5,
+  'gentle-winding': TERRAIN.maxCurve,
+} as const;
+export type RoadProfile = keyof typeof ROAD_PROFILES;
+
+/** Visual detail presets (spec §10: low / medium / high). */
+export const DETAIL_PRESETS = {
+  low: { drawDistance: 120, stars: 50, clouds: 4, haze: false },
+  medium: { drawDistance: 180, stars: 80, clouds: 6, haze: true },
+  high: { drawDistance: 240, stars: 110, clouds: 7, haze: true },
+} as const;
+export type DetailLevel = keyof typeof DETAIL_PRESETS;
+
 /** Roadside feature placement (spec §9: intentional rhythm, calm stretches). */
 export const FEATURES = {
   postSpacing: 20,

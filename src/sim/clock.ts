@@ -22,6 +22,11 @@ export class SimClock {
     return this._minutes;
   }
 
+  /** Jump to a specific minute-of-day (QA hooks, time scrubber). */
+  setMinutes(minutes: number): void {
+    this._minutes = ((minutes % 1440) + 1440) % 1440;
+  }
+
   /** Advance by dt real seconds. `fixed` holds, `system` reads the clock. */
   update(dtSeconds: number): void {
     if (this.mode === 'simulated') {

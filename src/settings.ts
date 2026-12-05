@@ -1,0 +1,83 @@
+/**
+ * User-facing settings model (spec §10). Pure data + validation; no DOM and
+ * no storage access here (see controls/storage.ts).
+ */
+
+import type { ClockMode } from './sim/clock';
+import type { DetailLevel, RoadProfile } from './config';
+
+export interface Settings {
+  speedMultiplier: number;
+  dayLengthMinutes: number;
+  clockMode: ClockMode;
+  /** Minutes since midnight; also the simulated start time. */
+  timeMinutes: number;
+  roadProfile: RoadProfile;
+  detail: DetailLevel;
+  targetFps: 30 | 60;
+  stars: boolean;
+  clouds: boolean;
+  cityLights: boolean;
+  crt: boolean;
+  /** User opt-in to full animation when the OS prefers reduced motion. */
+  motionAllowed: boolean;
+}
+
+export const DAY_LENGTHS = [3, 6, 12, 24, 60] as const;
+
+export const DEFAULT_SETTINGS: Settings = {
+  speedMultiplier: 1,
+  dayLengthMinutes: 12,
+  clockMode: 'simulated',
+  timeMinutes: 8 * 60,
+  roadProfile: 'gentle-winding',
+  detail: 'high',
+  targetFps: 60,
+  stars: true,
+  clouds: true,
+  cityLights: true,
+  crt: false,
+  motionAllowed: false,
+};
+
+type Checker<T> = (v: unknown) => v is T;
+
+const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+const oneOf = <T extends string | number>(values: readonly T[]): Checker<T> =>
+  (v): v is T => typeof v === 'string' || typeof v === 'number' ? (values as readonly unknown[]).includes(v) : false;
+
+/**
+ * Validate an unknown (e.g. localStorage JSON) value field-by-field. Any
+ * invalid or missing field falls back to its default, so a corrupt or
+ * partially-written store can never brick the app (spec §10).
+ */
+export function sanitizeSettings(raw: unknown): Settings {
+  const d = DEFAULT_SETTINGS;
+  if (typeof raw !== 'object' || raw === null) return { ...d };
+  const r = raw as Record<string, unknown>;
+
+  const num = (key: keyof Settings, lo: number, hi: number, fallback: number): number =>
+    isNumber(r[key]) && (r[key] as number) >= lo && (r[key] as number) <= hi
+      ? (r[key] as number)
+      : fallback;
+  const bool = (key: keyof Settings, fallback: boolean): boolean =>
+    isBool(r[key]) ? (r[key] as boolean) : fallback;
+  const enumOf = <T extends string>(key: keyof Settings, values: readonly T[], fallback: T): T =>
+    oneOf(values)(r[key]) ? (r[key] as T) : fallback;
+
+  return {
+    speedMultiplier: num('speedMultiplier', 0.25, 2, d.speedMultiplier),
+    dayLengthMinutes: num('dayLengthMinutes', 1, 1440, d.dayLengthMinutes),
+    clockMode: enumOf('clockMode', ['simulated', 'fixed', 'system'] as const, d.clockMode),
+    timeMinutes: num('timeMinutes', 0, 1439.9, d.timeMinutes),
+    roadProfile: enumOf('roadProfile', ['straight', 'gentle-winding'] as const, d.roadProfile),
+    detail: enumOf('detail', ['low', 'medium', 'high'] as const, d.detail),
+    targetFps: oneOf([30, 60] as const)(r['targetFps']) ? (r['targetFps'] as 30 | 60) : d.targetFps,
+    stars: bool('stars', d.stars),
+    clouds: bool('clouds', d.clouds),
+    cityLights: bool('cityLights', d.cityLights),
+    crt: bool('crt', d.crt),
+    motionAllowed: bool('motionAllowed', d.motionAllowed),
+  };
+}

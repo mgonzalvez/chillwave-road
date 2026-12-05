@@ -6,9 +6,9 @@ day/night cycle. Built from `endless_drive_build_spec_v2.md` (the spec is the
 source of truth). TypeScript + Vite + Canvas 2D, all artwork generated
 procedurally at runtime — no external assets, fonts, or network requests.
 
-**Status: Phase 4 complete** (full day/night cycle: gradient sky, sun/moon,
-stars, clouds, haze, window + lamp illumination). See `BUILD_PLAN.md` for the
-milestone plan.
+**Status: Phase 5 complete** (full settings panel, persistence, reduced-motion,
+performance presets, CRT overlay). Phase 6 (QA + packaging) remains.
+See `BUILD_PLAN.md` for the milestone plan.
 
 ## Run
 
@@ -33,8 +33,20 @@ node scripts/smoke.mjs                                          # controls smoke
 
 - **Space** — pause / resume
 - **F** — browser fullscreen (requires a user gesture)
+- **S** — pin the settings panel open; **Esc** — close it
 - Move the pointer — reveals the settings panel; it auto-hides after ~3 s
-- `?debug=1` URL parameter — FPS / distance / speed overlay
+  (stays open while the pointer is inside it)
+- `?debug=1` URL parameter — FPS / distance / speed / city-shift / clock overlay
+- `?dist=`, `?time=`, `?clock=`, `?daylen=` — QA hooks
+
+Settings (speed, day length, time mode, time-of-day scrubber, road profile,
+detail, target fps, stars/clouds/city-lights/CRT) persist in localStorage and
+survive corrupt or blocked storage.
+
+## Reduced motion
+
+With `prefers-reduced-motion: reduce` the scene starts still and the panel
+shows an opt-in note; resuming records the choice and starts the animation.
 
 ## Architecture
 
@@ -50,6 +62,9 @@ node scripts/smoke.mjs                                          # controls smoke
   sprites, occluded correctly by hills
 - `src/sim/clock.ts` — simulated / fixed / system clock; day/night cycle runs
   independently of road speed
+- `src/settings.ts` + `src/controls/storage.ts` — validated settings model and
+  guarded localStorage persistence
+- `src/controls/settings.ts` — the full keyboard-operable settings panel
 - `src/render/palette.ts` — 8 clock anchors, piecewise interpolation, midnight
   wrap; drives sky, road, ground, and skyline silhouettes
 - `src/render/skyline.ts` — three parallax city layers (hills / far / mid)
@@ -68,10 +83,10 @@ at a domain root or a GitHub Pages subpath. For a project subpath override:
 BASE_PATH=/chillwave-road/ npm run build
 ```
 
-## Known limitations (Phase 4)
+## Known limitations (Phase 5)
 
-- Day length / clock mode / time scrubber are URL hooks (`?daylen=`,
-  `?clock=`, `?time=`) only; the in-app settings panel lands in Phase 5.
-- Settings panel is otherwise minimal (speed + pause); full panel in Phase 5.
 - The 1 px yellow centre line reads "stepped" at some distances — inherent
-  to pixel rasterisation; revisit if it looks noisy once the city is in.
+  to pixel rasterisation; revisit if it looks noisy.
+- No PWA manifest / service worker yet (deferred by spec until core works;
+  candidate for Phase 6).
+- Traffic remains out of scope (spec §15 non-goal).

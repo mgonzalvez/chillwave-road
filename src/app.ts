@@ -1,35 +1,44 @@
 /**
- * App shell: owns the render loop, input, and the hidden UI.
+ * App shell: owns the render loop, input, settings wiring, and the hidden
+ * UI (spec §10-§11).
  *
- * Loop rules (spec §11):
+ * Loop rules:
  *  - requestAnimationFrame with deltaTime clamped to MAX_DELTA_SECONDS so a
  *    background tab never teleports the road on resume.
  *  - travelDistance increases monotonically; the renderer takes it modulo
  *    the route length.
+ *  - The simulated clock advances independently of road speed.
+ *  - Target frame rate caps rendering (30 fps preset) without throttling
+ *    the simulation.
  */
 
-import { DEFAULTS, MAX_DELTA_SECONDS, ROAD, SPEED } from './config';
+import { DEFAULTS, MAX_DELTA_SECONDS, SPEED } from './config';
 import { createSettingsPanel, type SettingsPanel } from './controls/settings';
+import { loadSettings, saveSettings } from './controls/storage';
 import { createDebugOverlay, type DebugOverlay } from './debug/overlay';
 import { Renderer } from './render/renderer';
-import { SimClock, formatClock, type ClockMode } from './sim/clock';
-import { clamp } from './math/interpolation';
+import { SimClock, formatClock } from './sim/clock';
+import { DEFAULT_SETTINGS, type Settings } from './settings';
+
+const UI_HIDE_MS = 3000;
 
 export class ChillwaveApp {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly renderer = new Renderer();
+  private settings: Settings;
+  private readonly renderer: Renderer;
   private readonly panel: SettingsPanel;
   private readonly debug: DebugOverlay;
   private readonly debugEnabled: boolean;
+  private readonly clock: SimClock;
+  private readonly reducedMotion: boolean;
 
   private travelDistance = 0;
-  private clock: SimClock;
-  private speedMultiplier: number = DEFAULTS.speedMultiplier;
   private paused = false;
-  private lastTime = 0;
-  private fpsEma = 60;
+  private panelPinned = false;
   private hideUiTimer: number | null = null;
+  private lastRenderTime = 0;
+  private fpsEma = 60;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -41,33 +50,50 @@ export class ChillwaveApp {
     canvas.width = DEFAULTS.logicalWidth;
     canvas.height = DEFAULTS.logicalHeight;
 
-    this.panel = createSettingsPanel({
-      onSpeedMultiplier: (m) => {
-        this.speedMultiplier = clamp(m, SPEED.minMultiplier, SPEED.maxMultiplier);
-      },
-      onPauseChange: (paused) => this.setPaused(paused),
-    });
-    this.debug = createDebugOverlay();
+    // Settings: persisted store first, then URL QA overrides.
+    this.settings = loadSettings();
     const query = new URLSearchParams(location.search);
-    this.debugEnabled = query.has('debug');
-    if (this.debugEnabled) this.debug.el.hidden = false;
-    // QA hooks: start at a specific travel distance (e.g. ?dist=153000).
-    const dist = Number(query.get('dist'));
-    if (Number.isFinite(dist) && dist >= 0) this.travelDistance = dist;
-    // Clock QA hooks: ?time=HH:MM, ?clock=simulated|fixed|system, ?daylen=minutes.
     const time = query.get('time');
-    let initialMinutes = 8 * 60;
     if (time) {
       const [h, m] = time.split(':').map(Number);
-      if (Number.isFinite(h) && Number.isFinite(m)) initialMinutes = h * 60 + m;
+      if (Number.isFinite(h) && Number.isFinite(m)) this.settings.timeMinutes = h * 60 + m;
+    }
+    const clockMode = query.get('clock');
+    if (clockMode === 'simulated' || clockMode === 'fixed' || clockMode === 'system') {
+      this.settings.clockMode = clockMode;
     }
     const daylen = Number(query.get('daylen'));
-    const mode = (query.get('clock') as ClockMode | null) ?? 'simulated';
+    if (Number.isFinite(daylen) && daylen > 0) this.settings.dayLengthMinutes = daylen;
+
+    this.renderer = new Renderer(this.settings);
     this.clock = new SimClock(
-      initialMinutes,
-      Number.isFinite(daylen) && daylen > 0 ? daylen : DEFAULTS.dayLengthMinutes,
-      mode === 'fixed' || mode === 'system' || mode === 'simulated' ? mode : 'simulated',
+      this.settings.timeMinutes,
+      this.settings.dayLengthMinutes,
+      this.settings.clockMode,
     );
+
+    this.debug = createDebugOverlay();
+    this.debugEnabled = query.has('debug');
+    if (this.debugEnabled) this.debug.el.hidden = false;
+    const dist = Number(query.get('dist'));
+    if (Number.isFinite(dist) && dist >= 0) this.travelDistance = dist;
+
+    this.panel = createSettingsPanel({
+      onChange: (patch) => this.applyPatch(patch),
+      onInteract: () => this.revealUi(),
+      onPauseToggle: () => this.togglePause(),
+      onFullscreen: () => void this.toggleFullscreen(),
+      onRestoreDefaults: () => this.restoreDefaults(),
+    });
+
+    // Reduced motion: still scene on load unless the user opted in (spec §3).
+    this.reducedMotion =
+      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (this.reducedMotion && !this.settings.motionAllowed) this.paused = true;
+
+    document.body.classList.toggle('crt', this.settings.crt);
+    this.panel.sync(this.settings, this.paused);
+    this.panel.setReducedMotionNote(this.reducedMotion && !this.settings.motionAllowed);
   }
 
   mount(): void {
@@ -79,29 +105,72 @@ export class ChillwaveApp {
     window.addEventListener('pointermove', this.onPointerMove);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
 
+    // Holding the pointer in the panel suppresses auto-hide.
+    this.panel.el.addEventListener('pointerenter', () => this.cancelHide());
+    this.panel.el.addEventListener('pointerleave', () => this.scheduleHide());
+
     requestAnimationFrame(this.frame);
   }
 
-  private fitCanvas = (): void => {
-    // Integer-scale nearest-neighbour fit when possible; fractional contain
-    // fit on windows smaller than the logical resolution. CSS
-    // `image-rendering: pixelated` does the actual upscaling.
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const fit = Math.min(vw / DEFAULTS.logicalWidth, vh / DEFAULTS.logicalHeight);
-    const scale = fit >= 1 ? Math.floor(fit) : fit;
-    this.canvas.style.width = `${DEFAULTS.logicalWidth * scale}px`;
-    this.canvas.style.height = `${DEFAULTS.logicalHeight * scale}px`;
-  };
+  // ---------------------------------------------------------------- settings
+
+  private applyPatch(patch: Partial<Settings>): void {
+    // Replace (never mutate) the settings object: the renderer compares
+    // old vs new references to decide whether to rebuild the world.
+    this.settings = { ...this.settings, ...patch };
+    saveSettings(this.settings);
+    if (patch.dayLengthMinutes !== undefined) this.clock.dayLengthMinutes = patch.dayLengthMinutes;
+    if (patch.clockMode !== undefined) this.clock.mode = patch.clockMode;
+    if (patch.timeMinutes !== undefined) this.clock.setMinutes(patch.timeMinutes);
+    this.renderer.applySettings(this.settings);
+    this.panel.sync(this.settings, this.paused);
+    document.body.classList.toggle('crt', this.settings.crt);
+  }
+
+  private restoreDefaults(): void {
+    this.settings = { ...DEFAULT_SETTINGS };
+    saveSettings(this.settings);
+    this.clock.setMinutes(DEFAULT_SETTINGS.timeMinutes);
+    this.clock.dayLengthMinutes = DEFAULT_SETTINGS.dayLengthMinutes;
+    this.clock.mode = DEFAULT_SETTINGS.clockMode;
+    this.renderer.applySettings(this.settings);
+    this.panel.sync(this.settings, this.paused);
+    document.body.classList.toggle('crt', this.settings.crt);
+  }
+
+  // ------------------------------------------------------------------- input
+
+  private isInteractiveTarget(e: KeyboardEvent): boolean {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON';
+  }
 
   private onKeyDown = (e: KeyboardEvent): void => {
     if (e.code === 'Space') {
+      if (this.isInteractiveTarget(e)) return; // let controls keep Space semantics
       e.preventDefault();
-      this.setPaused(!this.paused);
+      this.togglePause();
     } else if (e.key === 'f' || e.key === 'F') {
+      if (this.isInteractiveTarget(e)) return;
       void this.toggleFullscreen();
+    } else if (e.key === 's' || e.key === 'S') {
+      if (this.isInteractiveTarget(e)) return;
+      this.togglePanel();
+    } else if (e.key === 'Escape') {
+      this.panelPinned = false;
+      this.hideUi();
     }
   };
+
+  private togglePanel(): void {
+    this.panelPinned = !this.panelPinned;
+    if (this.panelPinned) {
+      this.revealUi();
+      this.cancelHide();
+    } else {
+      this.hideUi();
+    }
+  }
 
   private async toggleFullscreen(): Promise<void> {
     try {
@@ -116,43 +185,86 @@ export class ChillwaveApp {
   }
 
   private onPointerMove = (): void => {
-    document.body.classList.add('ui-visible');
-    if (this.hideUiTimer !== null) window.clearTimeout(this.hideUiTimer);
-    this.hideUiTimer = window.setTimeout(() => {
-      document.body.classList.remove('ui-visible');
-      this.hideUiTimer = null;
-    }, 3000);
+    this.revealUi();
+    this.scheduleHide();
   };
+
+  private revealUi(): void {
+    document.body.classList.add('ui-visible');
+    this.cancelHide();
+  }
+
+  private cancelHide(): void {
+    if (this.hideUiTimer !== null) {
+      window.clearTimeout(this.hideUiTimer);
+      this.hideUiTimer = null;
+    }
+  }
+
+  private scheduleHide(): void {
+    this.cancelHide();
+    this.hideUiTimer = window.setTimeout(() => this.hideUi(), UI_HIDE_MS);
+  }
+
+  private hideUi(): void {
+    this.cancelHide();
+    document.body.classList.remove('ui-visible');
+  }
 
   private onVisibilityChange = (): void => {
     if (!document.hidden) {
-      // Reset the clock so the first frame after resume has a sane dt
-      // (the clamp also protects us).
-      this.lastTime = 0;
+      this.lastRenderTime = 0; // sane dt on the first frame after resume
     }
   };
 
+  private togglePause(): void {
+    this.setPaused(!this.paused);
+  }
+
   private setPaused(paused: boolean): void {
     this.paused = paused;
-    this.panel.sync(paused, this.speedMultiplier);
+    // Resuming counts as the reduced-motion opt-in (spec §3).
+    if (!paused && this.reducedMotion && !this.settings.motionAllowed) {
+      this.settings.motionAllowed = true;
+      saveSettings(this.settings);
+      this.panel.setReducedMotionNote(false);
+    }
+    this.panel.sync(this.settings, this.paused);
   }
+
+  // -------------------------------------------------------------------- loop
+
+  private fitCanvas = (): void => {
+    // Integer-scale nearest-neighbour fit when possible; fractional contain
+    // fit on windows smaller than the logical resolution. CSS
+    // `image-rendering: pixelated` does the actual upscaling.
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const fit = Math.min(vw / DEFAULTS.logicalWidth, vh / DEFAULTS.logicalHeight);
+    const scale = fit >= 1 ? Math.floor(fit) : fit;
+    this.canvas.style.width = `${DEFAULTS.logicalWidth * scale}px`;
+    this.canvas.style.height = `${DEFAULTS.logicalHeight * scale}px`;
+  };
 
   private frame = (time: number): void => {
     requestAnimationFrame(this.frame);
 
-    if (this.lastTime === 0) {
-      this.lastTime = time;
+    if (this.lastRenderTime === 0) {
+      this.lastRenderTime = time;
       return;
     }
-    const dt = Math.min((time - this.lastTime) / 1000, MAX_DELTA_SECONDS);
-    this.lastTime = time;
+    const dt = Math.min((time - this.lastRenderTime) / 1000, MAX_DELTA_SECONDS);
 
-    if (dt > 0) {
-      this.fpsEma = this.fpsEma * 0.95 + (1 / dt) * 0.05;
-    }
+    // Target-fps cap: skip rendering, never skip simulation.
+    const minInterval = 1000 / this.settings.targetFps;
+    if (time - this.lastRenderTime < minInterval - 1) return;
+    const renderDt = (time - this.lastRenderTime) / 1000;
+    this.lastRenderTime = time;
+
+    if (dt > 0) this.fpsEma = this.fpsEma * 0.95 + (1 / renderDt) * 0.05;
 
     if (!this.paused) {
-      this.travelDistance += SPEED.baseUnitsPerSecond * this.speedMultiplier * dt;
+      this.travelDistance += SPEED.baseUnitsPerSecond * this.settings.speedMultiplier * dt;
       this.clock.update(dt);
     }
 
@@ -162,8 +274,8 @@ export class ChillwaveApp {
       this.debug.update({
         fps: this.fpsEma,
         travelDistance: this.travelDistance,
-        speedMultiplier: this.speedMultiplier,
-        segmentsDrawn: ROAD.drawDistance,
+        speedMultiplier: this.settings.speedMultiplier,
+        segmentsDrawn: this.renderer.currentDrawDistance,
         cityShiftPx: this.renderer.currentCityShift,
         clock: formatClock(this.clock.minutes),
       });

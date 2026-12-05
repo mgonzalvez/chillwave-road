@@ -97,7 +97,80 @@ try {
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
   const readout = await page.$eval('#settings-panel .readout', (el) => el.textContent);
-  check('speed slider updates readout', readout.trim() === '2.00×', readout);
+  check('speed slider updates readout', readout.trim().startsWith('2.00'), readout);
+
+  // ---- Phase 5: settings panel, persistence, keyboard, reduced motion ----
+  const readStored = async () =>
+    JSON.parse((await page.evaluate(() => localStorage.getItem('chillwave-road.settings.v1'))) ?? 'null');
+
+  // 7. S pins the panel open.
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('s');
+  await page.waitForTimeout(400);
+  const pinnedOpacity = await page.$eval('#settings-panel', (el) => getComputedStyle(el).opacity);
+  check('S opens and pins the panel', Number(pinnedOpacity) > 0.9, `opacity=${pinnedOpacity}`);
+
+  // 8. Day length select persists.
+  await page.selectOption('#settings-panel select[aria-label="Day length"]', '60');
+  await page.waitForTimeout(200);
+  let stored = await readStored();
+  check('day length persists to storage', stored?.dayLengthMinutes === 60, JSON.stringify(stored?.dayLengthMinutes));
+
+  // 9. Stars checkbox persists.
+  await page.click('#setting-stars');
+  await page.waitForTimeout(200);
+  stored = await readStored();
+  check('stars toggle persists to storage', stored?.stars === false, JSON.stringify(stored?.stars));
+
+  // 10. CRT toggle adds the body class.
+  await page.click('#setting-crt');
+  await page.waitForTimeout(200);
+  const crtOn = await page.evaluate(() => document.body.classList.contains('crt'));
+  check('CRT toggle applies body.crt', crtOn);
+  await page.click('#setting-crt');
+
+  // 11. Escape closes the pinned panel.
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  const closedOpacity = await page.$eval('#settings-panel', (el) => getComputedStyle(el).opacity);
+  check('Escape closes the panel', Number(closedOpacity) === 0, `opacity=${closedOpacity}`);
+
+  // 12. Settings survive a reload.
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForTimeout(600);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('s');
+  await page.waitForTimeout(400);
+  const starsAfterReload = await page.$eval('#setting-stars', (el) => el.checked);
+  const dayLenAfterReload = await page.$eval(
+    '#settings-panel select[aria-label="Day length"]',
+    (el) => el.value,
+  );
+  check('stars setting survives reload', starsAfterReload === false, String(starsAfterReload));
+  check('day length survives reload', dayLenAfterReload === '60', dayLenAfterReload);
+
+  // 13. Reduced motion: still scene + opt-in note, then resume works.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForTimeout(800);
+  const rmDist0 = await readDistance();
+  await page.waitForTimeout(600);
+  const rmDist1 = await readDistance();
+  check('reduced motion starts paused (still scene)', rmDist0 === rmDist1, `${rmDist0} == ${rmDist1}`);
+  const noteVisible = await page.$eval('#settings-panel .rm-note', (el) => !el.hidden);
+  check('reduced-motion opt-in note shown', noteVisible);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('s');
+  await page.waitForTimeout(300);
+  await page.click('#settings-panel button');
+  await page.waitForTimeout(500);
+  const rmDist2 = await readDistance();
+  await page.waitForTimeout(500);
+  const rmDist3 = await readDistance();
+  check('resume opt-in starts motion', rmDist3 > rmDist2, `${rmDist2} -> ${rmDist3}`);
+  const noteGone = await page.$eval('#settings-panel .rm-note', (el) => el.hidden);
+  check('opt-in note cleared after resume', noteGone);
 
   check('no page errors', errors.length === 0, errors.join('; '));
 
