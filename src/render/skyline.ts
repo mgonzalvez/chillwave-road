@@ -125,6 +125,8 @@ export interface SkylineLayers {
   hills: SkylineLayer;
   far: SkylineLayer;
   mid: SkylineLayer;
+  /** Mid-layer windows tinted amber; blitted with alpha = windowGlow. */
+  midGlow: HTMLCanvasElement;
 }
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -179,7 +181,7 @@ export function buildMidLayer(
             ctx.fillStyle = windowColor;
             ctx.fillRect(x0 + 2 + c * 3, yTop + 3 + r * 4, 2, 3);
           }
-          if (hsh % 100 < 55) {
+          if (hsh % 100 < 38) {
             mctx.fillStyle = '#ffffff';
             mctx.fillRect(x0 + 2 + c * 3, yTop + 3 + r * 4, 2, 3);
           }
@@ -291,7 +293,18 @@ export function buildSkyline(
   const far = buildFarLayer(farLayout, opts.farCityColor);
   const mid = buildMidLayer(midLayout, opts.facades, opts.windowColor, opts.roofColor);
 
-  return { hills, far, mid };
+  // Pre-tint the window mask amber once; Phase-4 lighting is a plain blit.
+  const midGlow = document.createElement('canvas');
+  midGlow.width = mid.mask!.width;
+  midGlow.height = mid.mask!.height;
+  const gctx = midGlow.getContext('2d')!;
+  gctx.imageSmoothingEnabled = false;
+  gctx.drawImage(mid.mask!, 0, 0);
+  gctx.globalCompositeOperation = 'source-in';
+  gctx.fillStyle = '#ffd27a';
+  gctx.fillRect(0, 0, midGlow.width, midGlow.height);
+
+  return { hills, far, mid, midGlow };
 }
 
 const TILINGS = [-1, 0, 1] as const;
@@ -305,11 +318,15 @@ export function drawSkyline(
   layers: SkylineLayers,
   params: ProjectionParams,
   shiftPx: number,
+  windowGlow: number,
 ): void {
   const baseY = params.horizonY + 1;
   blit(ctx, layers.hills, shiftPx * 0.25, baseY, 0.55);
   blit(ctx, layers.far, shiftPx * 0.55, baseY, 0.7);
   blit(ctx, layers.mid, shiftPx, baseY, 1);
+  if (windowGlow > 0.02) {
+    blit(ctx, { canvas: layers.midGlow, width: layers.mid.width }, shiftPx, baseY, windowGlow * 0.85);
+  }
 }
 
 function blit(

@@ -80,12 +80,14 @@ Key invariants encoded in code (and tests):
 - Verification: 52 unit tests pass; smoke 8/8; screenshots at mid-curve and at the loop seam show a continuous, correctly-proportioned skyline.
 - **Gate passed:** skyline reads as distant, never slides like a banner, never grows toward arrival.
 
-### Phase 4 — Day/night cycle
-- 8 palette keyframes (spec §8.1: 04:30→00:00) with piecewise interpolation; piecewise LERP in a perceptually-safer space or precomputed ramp tables — verify no muddy midpoints.
-- 12-min default cycle, independent of speed multiplier; clock modes: simulated / fixed / system time.
-- Sun/moon arcs, seeded stars (fade in at dusk, minimal twinkle), pixel clouds with independent slow drift, dawn/dusk haze.
-- Window lights ramp on at dusk / off at dawn; amber road lamps at night.
-- **Tests:** interpolation continuity across midnight wrap; deterministic phase→palette output.
+### Phase 4 — Day/night cycle ✅ DONE (2026-12-05)
+- 8 clock anchors (04:30→00:00) with piecewise per-channel interpolation and clean midnight wrap (times before the first anchor interpolate from the previous day's 00:00 anchor); `paletteAt()` is pure and unit-tested (anchor reproduction, wrap continuity, alpha bounds, monotonic dusk ramp).
+- Sky is now a top→horizon gradient; sun/moon on gentle arcs as palette-tinted pixel discs with horizon fade; static seeded star field (no twinkle); seeded cloud banks with independent slow drift and per-phase tint; horizon haze band at sunrise/sunset.
+- Simulated clock (`src/sim/clock.ts`): simulated / fixed / system modes; advances independently of road speed; QA hooks `?time=`, `?clock=`, `?daylen=`.
+- Skyline silhouettes rebuild only when the quantised palette key changes (throttled, no per-frame rasterisation); window glow = pre-tinted mask blit scaled by `windowGlow`; lamp heads get depth-scaled amber core + halo via `lampGlow`.
+- Screenshot-gate fixes: window lit-ratio 55%→38% + glow ×0.85 (first night looked like a cheese-grater); lamp halo was unscaled (fixed 6×6) → distant lamps rendered as amber blobs at the vanishing point, now scales with sprite height.
+- Verification: 65 unit tests; smoke 8/8; screenshots at 04:45/06:00/12:00/17:30/19:15/21:30/00:30 all read correctly (sunrise violet-coral, golden haze, sunset indigo-orange, night lit windows, deep-night star density).
+- **Gate passed:** dusk/dawn are gradual wow-moments with no popping; city stays legible at every phase.
 
 ### Phase 5 — Screensaver polish
 - Settings panel (speed, day length, clock mode, time scrubber, road profile, detail level, star/cloud/light toggles, CRT overlay, restore defaults); keyboard-operable, auto-hiding.

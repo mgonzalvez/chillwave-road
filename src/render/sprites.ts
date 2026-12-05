@@ -7,6 +7,8 @@
 export interface SpriteSet {
   post: HTMLCanvasElement;
   lamp: HTMLCanvasElement;
+  sun: HTMLCanvasElement;
+  moon: HTMLCanvasElement;
 }
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -35,7 +37,27 @@ export function createSprites(): SpriteSet {
   lctx.fillRect(3, 4, 2, 22); // pole
   lctx.fillRect(3, 3, 4, 2); // arm
   lctx.fillStyle = '#ffd27a';
-  lctx.fillRect(6, 4, 3, 3); // head (will glow at night in Phase 4)
+  lctx.fillRect(6, 4, 3, 3); // head (glows at night via lampGlow)
 
-  return { post, lamp };
+  // Sun: 9×9 pixel disc with a brighter core.
+  const [sun, sctx] = makeCanvas(9, 9);
+  sctx.fillStyle = '#ffcf6e';
+  sctx.fillRect(2, 0, 5, 9);
+  sctx.fillRect(0, 2, 9, 5);
+  sctx.fillRect(1, 1, 7, 7);
+  sctx.fillStyle = '#fff2c0';
+  sctx.fillRect(2, 2, 5, 5);
+  sctx.fillRect(3, 3, 3, 3);
+
+  // Moon: 8×8 pale disc with two crater pixels.
+  const [moon, mctx] = makeCanvas(8, 8);
+  mctx.fillStyle = '#e8ecf2';
+  mctx.fillRect(1, 0, 6, 8);
+  mctx.fillRect(0, 1, 8, 6);
+  mctx.fillRect(1, 1, 6, 6);
+  mctx.fillStyle = '#c9d2dd';
+  mctx.fillRect(2, 2, 2, 2);
+  mctx.fillRect(5, 4, 1, 1);
+
+  return { post, lamp, sun, moon };
 }

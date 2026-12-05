@@ -12,6 +12,7 @@ import { DEFAULTS, MAX_DELTA_SECONDS, ROAD, SPEED } from './config';
 import { createSettingsPanel, type SettingsPanel } from './controls/settings';
 import { createDebugOverlay, type DebugOverlay } from './debug/overlay';
 import { Renderer } from './render/renderer';
+import { SimClock, formatClock, type ClockMode } from './sim/clock';
 import { clamp } from './math/interpolation';
 
 export class ChillwaveApp {
@@ -23,6 +24,7 @@ export class ChillwaveApp {
   private readonly debugEnabled: boolean;
 
   private travelDistance = 0;
+  private clock: SimClock;
   private speedMultiplier: number = DEFAULTS.speedMultiplier;
   private paused = false;
   private lastTime = 0;
@@ -49,9 +51,23 @@ export class ChillwaveApp {
     const query = new URLSearchParams(location.search);
     this.debugEnabled = query.has('debug');
     if (this.debugEnabled) this.debug.el.hidden = false;
-    // QA hook: start at a specific travel distance (e.g. ?dist=153000).
+    // QA hooks: start at a specific travel distance (e.g. ?dist=153000).
     const dist = Number(query.get('dist'));
     if (Number.isFinite(dist) && dist >= 0) this.travelDistance = dist;
+    // Clock QA hooks: ?time=HH:MM, ?clock=simulated|fixed|system, ?daylen=minutes.
+    const time = query.get('time');
+    let initialMinutes = 8 * 60;
+    if (time) {
+      const [h, m] = time.split(':').map(Number);
+      if (Number.isFinite(h) && Number.isFinite(m)) initialMinutes = h * 60 + m;
+    }
+    const daylen = Number(query.get('daylen'));
+    const mode = (query.get('clock') as ClockMode | null) ?? 'simulated';
+    this.clock = new SimClock(
+      initialMinutes,
+      Number.isFinite(daylen) && daylen > 0 ? daylen : DEFAULTS.dayLengthMinutes,
+      mode === 'fixed' || mode === 'system' || mode === 'simulated' ? mode : 'simulated',
+    );
   }
 
   mount(): void {
@@ -137,9 +153,10 @@ export class ChillwaveApp {
 
     if (!this.paused) {
       this.travelDistance += SPEED.baseUnitsPerSecond * this.speedMultiplier * dt;
+      this.clock.update(dt);
     }
 
-    this.renderer.render(this.ctx, this.travelDistance);
+    this.renderer.render(this.ctx, this.travelDistance, this.clock.minutes);
 
     if (this.debugEnabled) {
       this.debug.update({
@@ -148,6 +165,7 @@ export class ChillwaveApp {
         speedMultiplier: this.speedMultiplier,
         segmentsDrawn: ROAD.drawDistance,
         cityShiftPx: this.renderer.currentCityShift,
+        clock: formatClock(this.clock.minutes),
       });
     }
   };

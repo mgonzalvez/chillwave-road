@@ -6,8 +6,8 @@ day/night cycle. Built from `endless_drive_build_spec_v2.md` (the spec is the
 source of truth). TypeScript + Vite + Canvas 2D, all artwork generated
 procedurally at runtime — no external assets, fonts, or network requests.
 
-**Status: Phase 3 complete** (perpetual city skyline + curvature-driven
-parallax; day/night lighting lands in Phase 4). See `BUILD_PLAN.md` for the
+**Status: Phase 4 complete** (full day/night cycle: gradient sky, sun/moon,
+stars, clouds, haze, window + lamp illumination). See `BUILD_PLAN.md` for the
 milestone plan.
 
 ## Run
@@ -25,6 +25,7 @@ Dev-only visual verification helpers (use a cached Playwright chromium):
 ```bash
 npm run shot -- --wait 1200 --shots 3 --interval 1500 --debug   # screenshots
 npm run shot -- --query "dist=153400" --out shots/seam           # loop-seam QA frame
+npm run shot -- --query "clock=fixed&time=19:15" --out shots/dusk # time-of-day QA frame
 node scripts/smoke.mjs                                          # controls smoke test
 ```
 
@@ -47,9 +48,13 @@ node scripts/smoke.mjs                                          # controls smoke
   pixel edges stay hard and crisp at any scale)
 - `src/render/roadside.ts` + `src/render/sprites.ts` — depth-scaled pixel
   sprites, occluded correctly by hills
+- `src/sim/clock.ts` — simulated / fixed / system clock; day/night cycle runs
+  independently of road speed
+- `src/render/palette.ts` — 8 clock anchors, piecewise interpolation, midnight
+  wrap; drives sky, road, ground, and skyline silhouettes
 - `src/render/skyline.ts` — three parallax city layers (hills / far / mid)
   on offscreen canvases; seeded, seam-continuous curvature-driven parallax;
-  window masks precomputed for the Phase 4 lighting pass
+  window masks precomputed and blitted with the night glow factor
 - `src/render/renderer.ts` — layer order: sky → skyline → road → roadside
 - Logical resolution 384×216, integer-scaled nearest-neighbour fit; the
   canvas never renders at native display resolution.
@@ -63,10 +68,10 @@ at a domain root or a GitHub Pages subpath. For a project subpath override:
 BASE_PATH=/chillwave-road/ npm run build
 ```
 
-## Known limitations (Phase 3)
+## Known limitations (Phase 4)
 
-- No day/night cycle yet; window masks exist but windows are unlit (Phase 4).
-- Lamp heads don't glow yet — they light up in Phase 4.
-- Settings panel is minimal (speed + pause); the full panel lands in Phase 5.
+- Day length / clock mode / time scrubber are URL hooks (`?daylen=`,
+  `?clock=`, `?time=`) only; the in-app settings panel lands in Phase 5.
+- Settings panel is otherwise minimal (speed + pause); full panel in Phase 5.
 - The 1 px yellow centre line reads "stepped" at some distances — inherent
   to pixel rasterisation; revisit if it looks noisy once the city is in.
