@@ -19,6 +19,8 @@ export interface Settings {
   clouds: boolean;
   cityLights: boolean;
   crt: boolean;
+  /** Ambient traffic density (0–8 vehicles). */
+  trafficDensity: number;
   /** User opt-in to full animation when the OS prefers reduced motion. */
   motionAllowed: boolean;
 }
@@ -37,6 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
   clouds: true,
   cityLights: true,
   crt: false,
+  trafficDensity: 4,
   motionAllowed: false,
 };
 
@@ -78,6 +81,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     clouds: bool('clouds', d.clouds),
     cityLights: bool('cityLights', d.cityLights),
     crt: bool('crt', d.crt),
+    trafficDensity: num('trafficDensity', 0, 8, d.trafficDensity),
     motionAllowed: bool('motionAllowed', d.motionAllowed),
   };
 }

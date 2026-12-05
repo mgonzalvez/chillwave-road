@@ -11,7 +11,7 @@
  */
 
 import { DEFAULTS, DETAIL_PRESETS, FEATURES, PROJECTION, ROAD, ROAD_PROFILES } from '../config';
-import { clamp } from '../math/interpolation';
+import { clamp, wrapMod } from '../math/interpolation';
 import type { Settings } from '../settings';
 import { createProjectionParams, type ProjectionParams } from '../math/projection';
 import { createRng } from '../world/seededRandom';
@@ -22,6 +22,14 @@ import { computeFrames, paintSegmentRows, type SegmentFrame } from './road';
 import { paintSegmentSprites } from './roadside';
 import { buildSkyline, computeCurvatureShift, drawSkyline, type SkylineLayers } from './skyline';
 import { createSprites, type SpriteSet } from './sprites';
+import { buildVehicleSprites, type VehicleSprite } from './vehicles';
+import {
+  createTraffic,
+  seedPositions,
+  updateTraffic,
+  type TrafficVehicle,
+} from '../world/traffic';
+import { SPEED } from '../config';
 
 const frames: SegmentFrame[] = [];
 
@@ -54,6 +62,10 @@ export class Renderer {
   private showClouds = true;
   private showCityLights = true;
   private lastCityShift = 0;
+  private readonly allTraffic: TrafficVehicle[];
+  private traffic: TrafficVehicle[] = [];
+  private readonly vehicleSprites: VehicleSprite[][];
+  private readonly buckets: TrafficVehicle[][] = [];
 
   constructor(settings: Settings) {
     this.settings = settings;
@@ -66,6 +78,12 @@ export class Renderer {
     });
     this.initWorld();
     this.skyline = this.buildSkylineFor(paletteAt(720));
+    this.vehicleSprites = buildVehicleSprites();
+    // Traffic is created at max density and sliced: lowering the setting
+    // keeps a stable subset of the same vehicles.
+    this.allTraffic = createTraffic(DEFAULTS.worldSeed + 7, 8, SPEED.baseUnitsPerSecond);
+    seedPositions(this.allTraffic, this.route.length);
+    this.traffic = this.allTraffic.slice(0, this.settings.trafficDensity);
   }
 
   /**
@@ -136,6 +154,9 @@ export class Renderer {
     if (s.roadProfile !== prev.roadProfile || s.detail !== prev.detail) {
       this.initWorld();
     }
+    if (s.trafficDensity !== prev.trafficDensity) {
+      this.traffic = this.allTraffic.slice(0, s.trafficDensity);
+    }
     this.showStars = s.stars;
     this.showClouds = s.clouds;
     this.showCityLights = s.cityLights;
@@ -161,9 +182,10 @@ export class Renderer {
     return this.lastCityShift;
   }
 
-  render(ctx: CanvasRenderingContext2D, travelDistance: number, minutes: number): void {
+  render(ctx: CanvasRenderingContext2D, travelDistance: number, minutes: number, dt: number): void {
     const { width, height, horizonY } = this.params;
     const palette = paletteAt(minutes);
+    if (dt > 0) updateTraffic(this.traffic, dt, this.route.length);
     const camZ = scenePosition(travelDistance, this.route);
     const camY = PROJECTION.cameraHeight + elevationAt(this.route, camZ);
 
@@ -247,6 +269,10 @@ export class Renderer {
 
     // Far → near: nearer geometry occludes farther geometry (hills, sprites).
     let prevEnd = horizonY + 1;
+    const segLen = this.route.segmentLength;
+    const baseIndex = Math.floor(camZ / segLen);
+    const frac = camZ - baseIndex * segLen;
+    this.bucketTraffic(camZ, frac, n, segLen);
     for (let k = n - 1; k >= 0; k--) {
       prevEnd = paintSegmentRows(
         ctx,
@@ -255,6 +281,77 @@ export class Renderer {
         prevEnd,
       );
       paintSegmentSprites(ctx, this.params, this.sprites, frames[k], lampGlow, palette.lampGlow);
+      this.paintTraffic(ctx, frames[k], k, camZ, camY, palette.lampGlow);
+    }
+  }
+
+  /** Assign visible vehicles to their segment buckets (reused arrays). */
+  private bucketTraffic(camZ: number, frac: number, n: number, segLen: number): void {
+    for (let i = 0; i < n; i++) {
+      if (!this.buckets[i]) this.buckets[i] = [];
+      this.buckets[i].length = 0;
+    }
+    const limit = n * segLen;
+    for (const v of this.traffic) {
+      const rel = wrapMod(v.pos - camZ, this.route.length);
+      if (rel >= limit) continue;
+      const k = Math.floor((rel + frac) / segLen);
+      if (k >= 0 && k < n) this.buckets[k].push(v);
+    }
+  }
+
+  /** Draw one bucket far→near inside the segment pass. */
+  private paintTraffic(
+    ctx: CanvasRenderingContext2D,
+    f: SegmentFrame,
+    k: number,
+    camZ: number,
+    camY: number,
+    darkness: number,
+  ): void {
+    const bucket = this.buckets[k];
+    if (!bucket || bucket.length === 0) return;
+    const p = this.params;
+    const halfW = p.width / 2;
+    const halfH = p.height / 2;
+    const segLen = this.route.segmentLength;
+    const zNear = (Math.floor(camZ / segLen) + k) * segLen - camZ;
+    const segIdx = f.segIdx;
+
+    // Farthest first within the bucket.
+    bucket.sort((a, b) => b.pos - a.pos);
+
+    for (const v of bucket) {
+      const sprite = this.vehicleSprites[v.cls][v.color];
+      const rel = wrapMod(v.pos - camZ, this.route.length);
+      const t = segLen > 0 ? clamp((rel - zNear) / segLen, 0, 1) : 1;
+      const scale = f.scaleF + (f.scaleN - f.scaleF) * t;
+      const xOff = f.xOffN + (f.xOffF - f.xOffN) * t;
+      const worldY = this.route.elevations[segIdx];
+      const y = p.horizonY + scale * (camY - worldY) * halfH;
+      const cx = p.width / 2 - xOff * scale * halfW + v.laneOff * p.roadHalfWidth * scale * halfW;
+
+      const screenH = sprite.worldH * scale * halfH;
+      if (screenH < 3) continue;
+      const screenW = Math.max(1, Math.round((screenH / sprite.day.height) * sprite.day.width));
+      const h = Math.max(1, Math.round(screenH));
+      const sx = Math.round(cx - screenW / 2);
+      const sy = Math.round(y - h);
+
+      const dayAlpha = 1 - darkness;
+      if (dayAlpha > 0.02) ctx.drawImage(sprite.day, sx, sy, screenW, h);
+      if (darkness > 0.02) {
+        ctx.globalAlpha = darkness;
+        ctx.drawImage(sprite.night, sx, sy, screenW, h);
+        ctx.globalAlpha = 1;
+        // Taillight glow: two small red cores at the rear corners.
+        const glow = Math.max(1, Math.round(screenH * 0.12));
+        ctx.globalAlpha = darkness * 0.5;
+        ctx.fillStyle = '#ff5a4a';
+        ctx.fillRect(sx, sy + h - glow, glow, glow);
+        ctx.fillRect(sx + screenW - glow, sy + h - glow, glow, glow);
+        ctx.globalAlpha = 1;
+      }
     }
   }
 

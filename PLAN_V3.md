@@ -131,9 +131,16 @@ value change (throttled ~10 Hz).
   screenshot gate also caught and fixed a pre-existing transparent-row black
   horizon band (sky fill regressed in the Phase 5 rewrite) and far-billboard
   smudges. 83 unit tests; smoke 23/23; deploy verify OK.
-- **Phase 8 — Traffic**: sprite factory, palette variants, night lights,
-  traffic AI, ambient rendering in both modes. Gate: silhouettes distinct at
-  logical res; no flicker; density setting stable.
+- **Phase 8 — Traffic ✅ DONE (2026-12-05)**: 7 rear-view pixel classes
+  (sedan/coupe/hatch/pickup/van/semi/bus) × 8 colors × day/night variants,
+  pre-rendered at init; seeded traffic sim (car-following, lane arbitration,
+  smooth lane lerps) in `world/traffic.ts`; drawn interleaved in the far→near
+  segment pass via per-segment buckets; night taillight glow; density
+  setting 0–8 (stable subset on change). Gate: distinct silhouettes + colors
+  in screenshots, taillights at night, 131 tests (incl. no-collision and
+  smooth-lane invariants), 2-min endurance green with traffic on.
+  Screenshot note: gate frames must use a distance where seeded vehicles are
+  actually ahead (dist=100000), not dist=20000 where all four sit behind.
 - **Phase 9 — Player car**: physics, chase cam, steering frames, autopilot,
   manual toggle. Gate: physics unit tests; chase view stable on curvy preset.
 - **Phase 10 — Race furniture**: start/finish line, gantry, laps, HUD

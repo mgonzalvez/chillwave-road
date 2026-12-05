@@ -268,7 +268,7 @@ export class ChillwaveApp {
       this.clock.update(dt);
     }
 
-    this.renderer.render(this.ctx, this.travelDistance, this.clock.minutes);
+    this.renderer.render(this.ctx, this.travelDistance, this.clock.minutes, this.paused ? 0 : dt);
 
     if (this.debugEnabled) {
       this.debug.update({

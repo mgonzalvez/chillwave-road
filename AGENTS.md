@@ -43,6 +43,10 @@ QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`.
    sprites are pre-rendered offscreen canvases.
 6. **Screensaver mode is the default** and must stay visually identical to
    v2's locked decisions; arcade features are opt-in.
+7. **Traffic interleaving**: vehicles are bucketed per segment and drawn
+   inside the same far→near pass (after that segment's rows/sprites), so hill
+   occlusion and depth ordering stay correct. Traffic sim is pure and
+   collision-free by invariant (tested).
 
 ## Verification protocol (learned the hard way — Phase 7 sprite wipe)
 

@@ -48,8 +48,12 @@ lighting cycle. The Road select also offers a **Curvy (alpine)** profile with
 stronger sweeps and bigger hills.
 
 Settings (speed, day length, time mode, time-of-day scrubber, road profile,
-detail, target fps, stars/clouds/city-lights/CRT) persist in localStorage and
-survive corrupt or blocked storage.
+detail, target fps, stars/clouds/city-lights/CRT, traffic density) persist in
+localStorage and survive corrupt or blocked storage.
+
+Ambient traffic: 0–8 vehicles (sedan, coupe, hatch, pickup, van, semi, bus in
+eight colors) with car-following and lane changes; taillights glow at night.
+Density changes keep a stable subset of the same vehicles.
 
 ## Reduced motion
 

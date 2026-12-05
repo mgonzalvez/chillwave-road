@@ -181,6 +181,20 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     toggleInputs[key] = input;
   }
 
+  // Traffic density ---------------------------------------------------
+  const density = document.createElement('select');
+  density.setAttribute('aria-label', 'Traffic density');
+  for (let i = 0; i <= 8; i++) {
+    const opt = document.createElement('option');
+    opt.value = String(i);
+    opt.textContent = i === 0 ? 'off' : String(i);
+    density.append(opt);
+  }
+  density.addEventListener('change', () => {
+    interact();
+    cb.onChange({ trafficDensity: Number(density.value) });
+  });
+
   // Buttons ---------------------------------------------------------------
   const pauseBtn = document.createElement('button');
   pauseBtn.type = 'button';
@@ -223,6 +237,7 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     row('Road', profile),
     row('Detail', detail),
     row('Target fps', fps),
+    row('Traffic', density),
     checks,
     buttons,
     rmNote,
@@ -249,6 +264,7 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     togglesSync(toggleInputs.clouds, s.clouds);
     togglesSync(toggleInputs.cityLights, s.cityLights);
     togglesSync(toggleInputs.crt, s.crt);
+    density.value = String(s.trafficDensity);
     pauseBtn.textContent = paused ? 'Resume' : 'Pause';
   };
 

@@ -1,0 +1,165 @@
+/**
+ * Ambient traffic (v3 Phase 8; v2 §9 allows optional far-from-camera
+ * traffic as a toggle). Pure simulation: seeded creation, deterministic
+ * update, no collisions, simple lane arbitration so vehicles never
+ * intersect each other.
+ *
+ * Lanes are expressed as lateral offsets in road-half-width fractions:
+ * lane 0..3 → -0.70R, -0.25R, +0.25R, +0.70R (four lanes, dividers at 0
+ * and ±0.5R... visually the dividers sit at ±0.5R and the centre line at 0,
+ * so these centres keep vehicles inside their lane).
+ */
+
+import { createRng, type Rng } from './seededRandom';
+import { wrapMod } from '../math/interpolation';
+
+export const LANE_OFFSETS = [-0.7, -0.25, 0.25, 0.7] as const;
+export const LANES = 4;
+
+export interface TrafficVehicle {
+  cls: number;
+  color: number;
+  lane: number;
+  /** Current lateral offset in R units (lerps toward lane centre). */
+  laneOff: number;
+  laneTarget: number;
+  /** Current speed, world units per second. */
+  speed: number;
+  /** Cruise speed, world units per second. */
+  cruise: number;
+  /** Position within the loop, world units [0, routeLength). */
+  pos: number;
+  /** Cooldown before another lane change (prevents flicker). */
+  changeCooldown: number;
+}
+
+export const VEHICLE_CLASSES = 7;
+export const VEHICLE_COLORS = 8;
+
+/** Gap (world units) used for following / overtaking / lane arbitration. */
+const FOLLOW_GAP = 2200;
+const OVERTAKE_GAP = 6500;
+const MIN_LANE_GAP = 4200;
+const LANE_LERP = 1.6; // lane units per second
+
+/**
+ * Create `count` vehicles deterministically. Creating with a larger count
+ * and slicing yields the same vehicles as creating with the smaller count
+ * (per-vehicle RNG draws are sequential and independent).
+ */
+export function createTraffic(seed: number, count: number, baseSpeed: number): TrafficVehicle[] {
+  const rng: Rng = createRng(seed);
+  const out: TrafficVehicle[] = [];
+  for (let i = 0; i < count; i++) {
+    const cls = rng.int(0, VEHICLE_CLASSES - 1);
+    const color = rng.int(0, VEHICLE_COLORS - 1);
+    const lane = rng.int(0, LANES - 1);
+    const fast = rng.next() < 0.15;
+    const cruise = baseSpeed * (fast ? rng.range(1.05, 1.2) : rng.range(0.45, 0.95));
+    out.push({
+      cls,
+      color,
+      lane,
+      laneOff: LANE_OFFSETS[lane],
+      laneTarget: lane,
+      speed: cruise,
+      cruise,
+      pos: rng.range(0, 1), // fraction; scaled by caller via routeLength
+      changeCooldown: 0,
+    });
+  }
+  return out;
+}
+
+/** Spread positions across the loop so traffic is visible immediately. */
+export function seedPositions(vehicles: TrafficVehicle[], routeLength: number): void {
+  const rng = createRng(0xc0ffee);
+  for (const v of vehicles) v.pos = rng.range(0, routeLength);
+}
+
+/**
+ * Advance the simulation by dt seconds. Pure per-vehicle logic:
+ *  - car-following: match the speed of a same-lane leader in range
+ *  - overtaking: change lanes when blocked behind a slower vehicle
+ *  - lane changes require a clear adjacent lane (no intersection ever)
+ */
+export function updateTraffic(
+  vehicles: TrafficVehicle[],
+  dt: number,
+  routeLength: number,
+): void {
+  const n = vehicles.length;
+  if (n === 0) return;
+
+  // Precompute relative gaps per lane (sorted by position).
+  const byLane: number[][] = Array.from({ length: LANES }, () => []);
+  for (let i = 0; i < n; i++) byLane[vehicles[i].lane].push(i);
+  for (const idx of byLane) idx.sort((a, b) => vehicles[a].pos - vehicles[b].pos);
+
+  const gapAhead = (lane: number, i: number): { gap: number; lead: number } => {
+    const idx = byLane[lane];
+    const at = idx.indexOf(i);
+    if (at === -1) return { gap: Infinity, lead: -1 };
+    const next = idx[(at + 1) % idx.length];
+    const gap = wrapMod(vehicles[next].pos - vehicles[i].pos, routeLength);
+    return { gap: next === i ? Infinity : gap, lead: next };
+  };
+
+  const laneClear = (lane: number, i: number): boolean => {
+    const idx = byLane[lane];
+    if (idx.length === 0) return true;
+    for (const j of idx) {
+      if (j === i) continue;
+      const gap = wrapMod(vehicles[j].pos - vehicles[i].pos, routeLength);
+      const back = wrapMod(vehicles[i].pos - vehicles[j].pos, routeLength);
+      if (Math.min(gap, back) < MIN_LANE_GAP) return false;
+    }
+    return true;
+  };
+
+  // Keep the per-lane index current so simultaneous lane changes in one
+  // tick can't both believe a lane is clear (collision gap 0 regression).
+  const moveBetweenLanes = (i: number, from: number, to: number): void => {
+    const src = byLane[from];
+    src.splice(src.indexOf(i), 1);
+    const dst = byLane[to];
+    dst.push(i);
+    dst.sort((x, y) => vehicles[x].pos - vehicles[y].pos);
+  };
+
+  for (let i = 0; i < n; i++) {
+    const v = vehicles[i];
+    v.changeCooldown = Math.max(0, v.changeCooldown - dt);
+
+    // Car-following within our own lane.
+    let target = v.cruise;
+    const { gap, lead } = gapAhead(v.lane, i);
+    if (lead >= 0 && gap < OVERTAKE_GAP) {
+      target = Math.min(target, vehicles[lead].speed);
+      if (gap < FOLLOW_GAP) target = Math.min(target, vehicles[lead].speed * 0.9);
+      // Blocked behind someone slower → look for a faster lane.
+      if (gap < OVERTAKE_GAP * 0.6 && v.cruise > vehicles[lead].speed + 1 && v.changeCooldown === 0) {
+        for (const dir of [1, -1]) {
+          const lane = (v.lane + dir + LANES) % LANES;
+          if (laneClear(lane, i)) {
+            v.laneTarget = lane;
+            moveBetweenLanes(i, v.lane, lane);
+            v.lane = lane;
+            v.changeCooldown = 2.5;
+            break;
+          }
+        }
+      }
+    }
+
+    // Speed eases toward target (no instant jumps).
+    v.speed += Math.sign(target - v.speed) * Math.min(Math.abs(target - v.speed), 900 * dt);
+    v.pos = wrapMod(v.pos + v.speed * dt, routeLength);
+
+    // Lateral lane interpolation.
+    const targetOff = LANE_OFFSETS[v.laneTarget];
+    const d = targetOff - v.laneOff;
+    const step = LANE_LERP * dt;
+    v.laneOff = Math.abs(d) <= step ? targetOff : v.laneOff + Math.sign(d) * step;
+  }
+}
