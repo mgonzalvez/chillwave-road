@@ -1,0 +1,50 @@
+/**
+ * Central configuration. All tunable proportions live here so the scene can
+ * be re-composed without touching render code (spec §5: "All proportions must
+ * be editable via configuration constants").
+ */
+
+export const DEFAULTS = {
+  worldSeed: 1992,
+  speedMultiplier: 1,
+  dayLengthMinutes: 12,
+  targetFPS: 60,
+  logicalWidth: 384,
+  logicalHeight: 216,
+} as const;
+
+/** Camera / projection constants (world units are abstract; ~1 unit ≈ 1 cm). */
+export const PROJECTION = {
+  /** Vertical field of view in degrees. 90° → cameraDepth = 1. */
+  fieldOfView: 90,
+  /** Camera height above the road surface, world units. */
+  cameraHeight: 1200,
+  /** Road half-width (centerline → edge), world units. */
+  roadHalfWidth: 1000,
+  /** Vanishing point y, as a fraction of logical height (spec §5: ~0.49). */
+  horizonFraction: 0.49,
+  /** Nearest depth drawn, world units in front of the camera. */
+  nearClip: 60,
+} as const;
+
+/** Road / route constants. routeLength must be a multiple of dashPeriod
+ *  (checked in tests) so markings are continuous across the loop seam. */
+export const ROAD = {
+  segmentLength: 300,
+  segmentCount: 512,
+  /** Segments drawn per frame (draw distance ≈ segmentLength × this). */
+  drawDistance: 240,
+  /** World units per dash (and per gap); full on/off cycle is 2× this. */
+  dashPeriod: 2400,
+  lanes: 4,
+} as const;
+
+/** Speed constants. Default is a calm cruise; the slider only scales this. */
+export const SPEED = {
+  baseUnitsPerSecond: 5000,
+  minMultiplier: 0.25,
+  maxMultiplier: 2,
+} as const;
+
+/** Maximum simulated step after a stall/background tab (seconds). */
+export const MAX_DELTA_SECONDS = 0.05;

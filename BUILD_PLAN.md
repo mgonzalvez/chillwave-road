@@ -1,0 +1,111 @@
+# Chillwave Road — Build Plan
+
+Spec: `endless_drive_build_spec_v2.md` (source of truth). Built clean-room from the spec alone; no external reference implementations.
+
+## 0. Locked constraints (guard against drift)
+
+1. **Road-only camera** — no car, cockpit, HUD gauges, or dashboards. The settings panel is the only UI, and it auto-hides.
+2. **Perpetual city** — skyline visible in every phase, never arrived at, never swapped.
+3. **Calm cruise** — default speed 1.0× is slow; gentle bends only; no shake/strobe.
+4. **Static browser app** — TS + Vite + Canvas 2D, GitHub Pages subpath-ready, zero runtime deps/CDNs/telemetry.
+
+Priority order for tradeoffs (from spec §2): road motion → skyline → lighting → performance → settings/extras.
+
+## 1. Scaffold (day 0)
+
+- `package.json` with `dev`, `build`, `test`, `preview` scripts; Vitest for tests.
+- Commit a `.npmrc` with `registry=https://registry.npmjs.org` (portfolio SOP — the machine's default registry breaks CI).
+- `tsconfig.json` (strict), `vite.config.ts` with `base: process.env.BASE_PATH || './'` (relative base works for both `/` and Pages subpath per portfolio conventions).
+- `index.html` (minimal shell + `<canvas>`), `src/styles.css` (dark bg, no scrollbars, optional CRT overlay via CSS, off by default).
+- Git init, remote `mgonzalvez/chillwave-road` (name TBD), identity mgonzalvez@gmail.com.
+
+## 2. Module architecture (matches spec §12, kept flat/small)
+
+```
+src/
+  main.ts            — bootstrap, error guard, ?debug=1 hook
+  app.ts             — owns state, RAF loop, dt clamp (≤50ms), visibility pause
+  config.ts          — DEFAULTS (spec §17) + typed Settings shape
+  math/interpolation.ts — lerp, easing, clamp, palette color lerp (avoid RGB mud)
+  math/projection.ts  — project(worldX, worldY, worldZ) → screen x,y,w  (pure, testable)
+  world/seededRandom.ts — mulberry32/PRNG (seed 1992)
+  world/route.ts       — segment list {length, curve, hill, roadside}, seamless loop,
+                         seeded generation with curve/slope continuity constraints
+  world/features.ts    — world-position feature descriptors (lamps, posts, trees, signs)
+  render/renderer.ts   — layer order: sky → hills → city → road → roadside → effects
+  render/sky.ts        — sun/moon arcs, stars, clouds, haze
+  render/skyline.ts    — 3 procedural city depth layers rendered to offscreen canvases,
+                         rebuilt only on resize/settings change; window-light masks per phase
+  render/road.ts       — segment-strip renderer (far→near), lane dashes, shoulders, rumble
+  render/roadside.ts   — projected sprites with depth scaling + horizon clipping
+  render/palette.ts    — 8 keyframe phase palettes + piecewise interpolation (pure, testable)
+  render/sprites.ts    — procedural pixel sprites (lamps, signs, trees) → offscreen canvases
+  controls/settings.ts — panel DOM, keyboard (F/Space/S/Esc), pointer-reveal + 3s auto-hide
+  controls/storage.ts  — localStorage load/save with corrupt-value fallback to defaults
+  debug/overlay.ts     — ?debug=1 FPS/frame-time/segments/distance/clock/seed
+tests/
+  projection.test.ts, route.test.ts, clock.test.ts, seededRandom.test.ts, storage.test.ts, palette.test.ts
+```
+
+Key invariants encoded in code (and tests):
+- All randomness seeded; **no `Math.random()` at runtime**.
+- Scene position = `travelDistance % routeLength` (no accumulating pixel offsets).
+- All proportions come from `config.ts` constants.
+- Logical canvas 384×216, nearest-neighbor scaled, `imageSmoothingEnabled=false`; letterbox fit.
+
+## 3. Milestones (build in order, test each before advancing)
+
+### Phase 1 — Projection PoC ✅ DONE (2026-12-05)
+- Pure `project()` function; distance-indexed segment strips; 4-lane road, shoulders, rumble strips, dashed lane lines derived from **world distance**, double-yellow center, solid edge lines.
+- Flat-color sky/ground; speed slider (0.25–2.0×) + pause in an auto-hiding panel; `?debug=1` overlay; integer-scale letterboxed pixel-perfect fit.
+- Key decision: row-rasterised `fillRect` rendering instead of canvas paths — zero AA seams, hard pixel edges (first path-based attempt showed AA seam lines; replaced).
+- Verification: 27 unit tests pass (monotonic perspective, 1/z falloff, 70–90% near-edge width, seam-continuous markings, seeded RNG); 8-check Playwright smoke test passes (advance/pause/resume/panel reveal+auto-hide/slider/no errors); screenshots at multiple times confirm motion and stable perspective at 60 fps.
+- **Gate passed:** perspective reads correctly.
+
+### Phase 2 — Curves, hills, roadside depth
+- Seeded route with long gentle curves + rolling hills (cubic/eased interpolation, clamped curvature); seamless route generation (curve/slope continuous across wrap).
+- Curve offsets accumulate per segment (classic dx-based pseudo-3D); hill elevation affects projection and painter's order (far→near) without cracks.
+- Roadside posts/lamps with correct depth scale + horizon occlusion.
+- **Tests:** route continuity at boundary; deterministic seed reproducibility.
+
+### Phase 3 — Perpetual city + parallax
+- 3 offscreen city layers (far haze silhouette, mid buildings w/ window grids, near perimeter) generated deterministically from seed; long pattern + hand-authored landmark rectangles to break repetition.
+- Parallax tied to **curve/camera yaw** (not travel distance) so the city never slides like a banner or grows toward arrival.
+- Window-light pattern masks precomputed; stable in space and time (no per-frame flicker).
+- Distant hills layer framing the city, never replacing it.
+
+### Phase 4 — Day/night cycle
+- 8 palette keyframes (spec §8.1: 04:30→00:00) with piecewise interpolation; piecewise LERP in a perceptually-safer space or precomputed ramp tables — verify no muddy midpoints.
+- 12-min default cycle, independent of speed multiplier; clock modes: simulated / fixed / system time.
+- Sun/moon arcs, seeded stars (fade in at dusk, minimal twinkle), pixel clouds with independent slow drift, dawn/dusk haze.
+- Window lights ramp on at dusk / off at dawn; amber road lamps at night.
+- **Tests:** interpolation continuity across midnight wrap; deterministic phase→palette output.
+
+### Phase 5 — Screensaver polish
+- Settings panel (speed, day length, clock mode, time scrubber, road profile, detail level, star/cloud/light toggles, CRT overlay, restore defaults); keyboard-operable, auto-hiding.
+- Fullscreen (F) via gesture, pause (Space), settings (S), Esc; `?debug=1` overlay.
+- `prefers-reduced-motion` → still scene + explicit opt-in; `document.hidden` throttle; dt clamp on resume; resize/letterbox for 16:9/16:10/ultrawide/4:3; corrupt-storage fallback.
+
+### Phase 6 — QA + packaging
+- Run the §14/§17 acceptance checklists manually in browser (resize, background-tab, 30-min endurance, all clock phases via scrubber, both base paths).
+- README (run/build/deploy, shortcuts, limitations), optional GitHub Actions Pages workflow.
+- Verify: `dist/` loads at `/` and `BASE_PATH=/endless-drive/`-style subpath; no console errors; no external requests in Network tab.
+
+## 4. Key risks & mitigations
+
+| Risk | Mitigation |
+|---|---|
+| Perspective looks like "flat triangle + scrolling texture" | Distance-indexed strips, per-segment projected widths; gate Phase 1 on visual correctness |
+| City slides/grows on curves | Parallax from curve accumulation only; city anchored near vanishing point |
+| Palette transitions look muddy | Piecewise interpolation + eyeball every transition; precomputed tables if needed |
+| Procedural flicker (rerolled details) | Everything seeded & spatially stable; no per-frame RNG |
+| Scope creep (traffic, HUD, car) | Locked-constraints list at top of README; spec §15 non-goals are release-blocking |
+| Machine npm registry breaking installs | Committed project `.npmrc` → `registry.npmjs.org`; run `scripts/check-registry.sh` before push |
+| Implementation drift from spec | Every milestone cites its spec section; acceptance checklists (§14/§17) run before declaring done |
+
+## 5. Definition of done
+
+- All §17 locked guardrails pass in-browser + §14 automated tests green.
+- `npm run build` → static `dist/` working at root and subpath, no console errors, no network dependencies.
+- 30-min run: no reset/seam/teleport, no memory creep.
+- README documents commands, shortcuts, known limitations.

@@ -1,0 +1,109 @@
+:root {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+#stage {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#screen {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: block;
+}
+
+/* Hidden settings affordance — visible only while .ui-visible is on <body>
+   (pointer recently moved; auto-hides after 3s). */
+#settings-panel {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(10, 12, 18, 0.82);
+  color: #e8e8ea;
+  font-size: 13px;
+  display: grid;
+  gap: 10px;
+  min-width: 220px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+body.ui-visible #settings-panel {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+#settings-panel .row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+
+#settings-panel .row span:first-child {
+  grid-column: 1;
+}
+
+#settings-panel .readout {
+  grid-column: 2;
+  font-variant-numeric: tabular-nums;
+  color: #9fd0a8;
+}
+
+#settings-panel input[type='range'] {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: #9fd0a8;
+}
+
+#settings-panel button {
+  justify-self: start;
+  padding: 6px 14px;
+  border: 1px solid #3a4152;
+  border-radius: 6px;
+  background: #1b2130;
+  color: #e8e8ea;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+#settings-panel button:hover {
+  background: #252d40;
+}
+
+#debug-overlay {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #8fe08f;
+  font: 12px/1.4 ui-monospace, monospace;
+  pointer-events: none;
+  white-space: pre;
+}
