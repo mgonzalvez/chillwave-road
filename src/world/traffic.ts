@@ -40,6 +40,15 @@ export interface TrafficVehicle {
 export const VEHICLE_CLASSES = 7;
 export const VEHICLE_COLORS = 8;
 
+export interface TrafficUpdateOpts {
+  /** Persistent RNG stream for respawn placement (deterministic). */
+  rng?: Rng;
+  /** Camera position within the loop, world units. */
+  camZ?: number;
+  /** Visible window in world units; vehicles leaving it are recycled. */
+  limit?: number;
+}
+
 /** Gap (world units) used for following / overtaking / lane arbitration. */
 const FOLLOW_GAP = 2200;
 const OVERTAKE_GAP = 6500;
@@ -103,6 +112,7 @@ export function updateTraffic(
   vehicles: TrafficVehicle[],
   dt: number,
   routeLength: number,
+  opts?: TrafficUpdateOpts,
 ): void {
   const n = vehicles.length;
   if (n === 0) return;
@@ -184,5 +194,39 @@ export function updateTraffic(
     const d = targetOff - v.laneOff;
     const step = LANE_LERP * dt;
     v.laneOff = Math.abs(d) <= step ? targetOff : v.laneOff + Math.sign(d) * step;
+
+    // Recycle: car-following bunches vehicles into platoons, leaving long
+    // empty stretches. Vehicles that fall behind the camera are re-seeded
+    // near the far end of the visible window — invisible there (sub-3px
+    // sprites), so presence never pops and empty stretches disappear.
+    if (opts?.rng && opts.camZ !== undefined && opts.limit) {
+      const rel = wrapMod(v.pos - opts.camZ, routeLength);
+      if (rel > routeLength - 3000) {
+        for (let attempt = 0; attempt < 12; attempt++) {
+          // Spawn just beyond the visibility threshold (sub-2px sprites for
+          // every class: z > 18360): invisible at spawn, readable a few s later.
+          const dAhead = opts.rng.range(opts.limit * 0.26, opts.limit * 0.95);
+          const lane = opts.rng.int(0, LANES - 1);
+          const pos = wrapMod(opts.camZ + dAhead, routeLength);
+          const clash = vehicles.some(
+            (o) =>
+              o !== v &&
+              o.lane === lane &&
+              Math.min(
+                wrapMod(o.pos - pos, routeLength),
+                wrapMod(pos - o.pos, routeLength),
+              ) < 9000,
+          );
+          if (!clash) {
+            v.pos = pos;
+            v.lane = lane;
+            v.laneTarget = lane;
+            v.laneOff = LANE_OFFSETS[lane];
+            v.following = false;
+            break;
+          }
+        }
+      }
+    }
   }
 }

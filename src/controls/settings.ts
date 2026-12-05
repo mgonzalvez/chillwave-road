@@ -184,7 +184,7 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
   // Traffic density ---------------------------------------------------
   const density = document.createElement('select');
   density.setAttribute('aria-label', 'Traffic density');
-  for (let i = 0; i <= 8; i++) {
+  for (let i = 0; i <= 12; i++) {
     const opt = document.createElement('option');
     opt.value = String(i);
     opt.textContent = i === 0 ? 'off' : String(i);

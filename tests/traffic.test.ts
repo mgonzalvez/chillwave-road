@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createRng } from '../src/world/seededRandom';
 import {
   LANE_OFFSETS,
   LANES,
@@ -132,6 +133,25 @@ describe('updateTraffic', () => {
     }
     console.log('speed direction flips over 120s:', flips);
     expect(flips).toBeLessThanOrEqual(24);
+  });
+
+  it('keeps vehicles present in the visible window (no empty stretches)', () => {
+    const v = createTraffic(555, 8, BASE);
+    seedPositions(v, LOOP);
+    const rng = createRng(4242);
+    const limit = 72000;
+    let camZ = 0;
+    let minVisible = 99;
+    for (let step = 0; step < 2400; step++) {
+      camZ = wrapMod(camZ + BASE * 0.05, LOOP);
+      updateTraffic(v, 0.05, LOOP, { rng, camZ, limit });
+      if (step % 100 === 0) {
+        const visible = v.filter((c) => wrapMod(c.pos - camZ, LOOP) < limit).length;
+        minVisible = Math.min(minVisible, visible);
+      }
+    }
+    console.log('min visible in window over 120s at density 8:', minVisible);
+    expect(minVisible).toBeGreaterThanOrEqual(5);
   });
 
   it('is deterministic across identical simulations', () => {

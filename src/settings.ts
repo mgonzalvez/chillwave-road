@@ -39,7 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
   clouds: true,
   cityLights: true,
   crt: false,
-  trafficDensity: 6,
+  trafficDensity: 10,
   motionAllowed: false,
 };
 
@@ -81,7 +81,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     clouds: bool('clouds', d.clouds),
     cityLights: bool('cityLights', d.cityLights),
     crt: bool('crt', d.crt),
-    trafficDensity: num('trafficDensity', 0, 8, d.trafficDensity),
+    trafficDensity: num('trafficDensity', 0, 12, d.trafficDensity),
     motionAllowed: bool('motionAllowed', d.motionAllowed),
   };
 }

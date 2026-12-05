@@ -64,6 +64,7 @@ export class Renderer {
   private lastCityShift = 0;
   private readonly allTraffic: TrafficVehicle[];
   private traffic: TrafficVehicle[] = [];
+  private readonly trafficRng = createRng(DEFAULTS.worldSeed + 99);
   private readonly vehicleSprites: VehicleSprite[][];
   private readonly buckets: TrafficVehicle[][] = [];
 
@@ -208,8 +209,14 @@ export class Renderer {
   render(ctx: CanvasRenderingContext2D, travelDistance: number, minutes: number, dt: number): void {
     const { width, height, horizonY } = this.params;
     const palette = paletteAt(minutes);
-    if (dt > 0) updateTraffic(this.traffic, dt, this.route.length);
     const camZ = scenePosition(travelDistance, this.route);
+    if (dt > 0) {
+      updateTraffic(this.traffic, dt, this.route.length, {
+        rng: this.trafficRng,
+        camZ,
+        limit: ROAD.drawDistance * this.route.segmentLength,
+      });
+    }
     const camY = PROJECTION.cameraHeight + elevationAt(this.route, camZ);
 
     // Rebuild skyline silhouettes only when the quantised palette shifts.
@@ -385,7 +392,16 @@ export class Renderer {
         p.width / 2 - x * scale * halfW + v.laneOff * p.roadHalfWidth * scale * halfW;
 
       const screenH = sprite.worldH * scale * halfH;
-      if (screenH < 3) continue;
+      // Night: far vehicles read as taillight dots even below sprite size.
+      if (screenH < 2) {
+        if (darkness > 0.02 && rel < 40000) {
+          ctx.globalAlpha = darkness * 0.8;
+          ctx.fillStyle = '#ff5a4a';
+          ctx.fillRect(Math.round(cx), Math.round(y) - 1, 1, 1);
+          ctx.globalAlpha = 1;
+        }
+        continue;
+      }
       const screenW = Math.max(1, Math.round(sprite.worldW * scale * halfW));
       const h = Math.max(1, Math.round(screenH));
       const sx = Math.round(cx - screenW / 2);
