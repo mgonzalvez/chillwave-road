@@ -16,6 +16,7 @@
  */
 
 import type { ProjectionParams } from '../math/projection';
+import { clamp } from '../math/interpolation';
 import {
   groundShadePhase,
   isDashOn,
@@ -125,24 +126,25 @@ const CENTER_LINE_HALF = 0.014;
 const CENTER_LINE_GAP = 0.05;
 const SHOULDER_OUTER = 1.18;
 
-/** Paint one segment's scanlines. Call far→near for correct occlusion. */
+/** Paint one segment's scanlines. Call far→near for correct occlusion.
+ *  `prevEnd` is the previous (farther) segment's rowEnd: the farthest
+ *  segment extends up to the horizon line so the skyline base always sits
+ *  on ground; nearer segments never start above their own projection. */
 export function paintSegmentRows(
   ctx: CanvasRenderingContext2D,
   s: { route: Route; params: ProjectionParams; palette: Palette },
   f: SegmentFrame,
-): void {
+  prevEnd: number,
+): number {
   const { params: p, palette } = s;
   const R = p.roadHalfWidth;
   const halfW = p.width / 2;
 
   const rowStart = Math.round(f.yF);
   const rowEnd = Math.min(Math.round(f.yN), p.height);
-  if (rowEnd <= rowStart) return;
+  if (rowEnd <= rowStart) return prevEnd;
 
-  // The farthest segment may project a fraction of a row above the first
-  // rasterised row; clamp its top to the horizon line so the skyline base
-  // always sits on ground instead of a sky gap.
-  const top = Math.max(Math.min(rowStart, p.horizonY + 1), 0);
+  const top = Math.min(rowStart, prevEnd);
 
   const groundColor = f.shade === 0 ? palette.groundA : palette.groundB;
   const rumbleColor = f.dashOn ? palette.rumbleA : palette.rumbleB;
@@ -151,8 +153,9 @@ export function paintSegmentRows(
   const xSpan = f.xOffF - f.xOffN;
 
   for (let row = top; row < rowEnd; row++) {
-    // Interpolation parameter at the row's centre for stable sampling.
-    const t = rowSpan > 0 ? (row + 0.5 - f.yF) / rowSpan : 1;
+    // Interpolation parameter at the row's centre for stable sampling;
+    // clamped so the horizon-extension row samples the far edge.
+    const t = rowSpan > 0 ? clamp((row + 0.5 - f.yF) / rowSpan, 0, 1) : 1;
     const scale = f.scaleF + (f.scaleN - f.scaleF) * t;
     const xOff = f.xOffN + xSpan * t;
     const cx = Math.round(p.width / 2 - xOff * scale * halfW);
@@ -214,4 +217,6 @@ export function paintSegmentRows(
       ctx.fillRect(cx + cIn, row, w, 1);
     }
   }
+
+  return rowEnd;
 }

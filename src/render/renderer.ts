@@ -246,8 +246,14 @@ export class Renderer {
     );
 
     // Far → near: nearer geometry occludes farther geometry (hills, sprites).
+    let prevEnd = horizonY + 1;
     for (let k = n - 1; k >= 0; k--) {
-      paintSegmentRows(ctx, { route: this.route, params: this.params, palette }, frames[k]);
+      prevEnd = paintSegmentRows(
+        ctx,
+        { route: this.route, params: this.params, palette },
+        frames[k],
+        prevEnd,
+      );
       paintSegmentSprites(ctx, this.params, this.sprites, frames[k], lampGlow, palette.lampGlow);
     }
   }
