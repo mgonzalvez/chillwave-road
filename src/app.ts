@@ -110,6 +110,9 @@ export class ChillwaveApp {
     this.panel.el.addEventListener('pointerleave', () => this.scheduleHide());
 
     requestAnimationFrame(this.frame);
+    // Diagnostics hook: per-frame vehicle screen positions.
+    (window as unknown as { __cwrVehicles?: unknown }).__cwrVehicles =
+      this.renderer.lastVehiclePositions;
   }
 
   // ---------------------------------------------------------------- settings

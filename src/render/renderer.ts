@@ -172,6 +172,22 @@ export class Renderer {
     return this.visibleTraffic;
   }
 
+  /**
+   * Screen-space positions of vehicles drawn last frame (diagnostics:
+   * tracked frame-to-frame to measure motion smoothness).
+   */
+  lastVehiclePositions: {
+    sx: number;
+    sy: number;
+    w: number;
+    h: number;
+    key: string;
+    z: number;
+    k: number;
+    t: number;
+    speed: number;
+  }[] = [];
+
   private visibleTraffic = 0;
 
   private buildSkylineFor(p: Palette): SkylineLayers {
@@ -280,6 +296,7 @@ export class Renderer {
     const baseIndex = Math.floor(camZ / segLen);
     const frac = camZ - baseIndex * segLen;
     this.bucketTraffic(camZ, frac, n, segLen);
+    this.lastVehiclePositions.length = 0;
     for (let k = n - 1; k >= 0; k--) {
       prevEnd = paintSegmentRows(
         ctx,
@@ -288,7 +305,7 @@ export class Renderer {
         prevEnd,
       );
       paintSegmentSprites(ctx, this.params, this.sprites, frames[k], lampGlow, palette.lampGlow);
-      this.paintTraffic(ctx, frames[k], k, camZ, camY, palette.lampGlow);
+      this.paintTraffic(ctx, k, camZ, camY, palette.lampGlow);
     }
   }
 
@@ -312,10 +329,15 @@ export class Renderer {
     this.visibleTraffic = visible;
   }
 
-  /** Draw one bucket far→near inside the segment pass. */
+  /** Draw one bucket far→near inside the segment pass.
+   *
+   *  Vehicle screen geometry is projected DIRECTLY from its depth (rel),
+   *  not from a segment frame: deriving scale/offsets from frames[k] made
+   *  positions flap ±2-3 px whenever the bucket index alternated between
+   *  adjacent frames (the "jittery ghost" bug). The bucket index only
+   *  orders occlusion here, never geometry. */
   private paintTraffic(
     ctx: CanvasRenderingContext2D,
-    f: SegmentFrame,
     k: number,
     camZ: number,
     camY: number,
@@ -327,8 +349,8 @@ export class Renderer {
     const halfW = p.width / 2;
     const halfH = p.height / 2;
     const segLen = this.route.segmentLength;
-    const zNear = (Math.floor(camZ / segLen) + k) * segLen - camZ;
-    const segIdx = f.segIdx;
+    const baseIndex = Math.floor(camZ / segLen);
+    const nSeg = this.route.segmentCount;
 
     // Farthest first within the bucket.
     bucket.sort((a, b) => b.pos - a.pos);
@@ -336,16 +358,31 @@ export class Renderer {
     for (const v of bucket) {
       const sprite = this.vehicleSprites[v.cls][v.color];
       const rel = wrapMod(v.pos - camZ, this.route.length);
-      const t = segLen > 0 ? clamp((rel - zNear) / segLen, 0, 1) : 1;
-      const scale = f.scaleF + (f.scaleN - f.scaleF) * t;
-      const xOff = f.xOffN + (f.xOffF - f.xOffN) * t;
-      // Interpolate elevation across the segment like the road rows do;
-      // a constant per-segment elevation pops vehicles at each boundary.
-      const elevA = this.route.elevations[segIdx];
-      const elevB = this.route.elevations[(segIdx + 1) % this.route.segmentCount];
-      const worldY = elevA + (elevB - elevA) * t;
+      if (rel <= 0) continue;
+
+      // Direct projection from depth: continuous by construction.
+      const scale = p.cameraDepth / rel;
+      const steps = Math.floor(rel / segLen);
+      const t2 = (rel - steps * segLen) / segLen;
+      const seg = (baseIndex + steps) % nSeg;
+      const elevA = this.route.elevations[seg];
+      const elevB = this.route.elevations[(seg + 1) % nSeg];
+      const worldY = elevA + (elevB - elevA) * t2;
       const y = p.horizonY + scale * (camY - worldY) * halfH;
-      const cx = p.width / 2 - xOff * scale * halfW + v.laneOff * p.roadHalfWidth * scale * halfW;
+
+      // Lateral curve offset: re-run the road integrator from the camera to
+      // the vehicle's depth (≤ draw-distance segments; cheap at ≤8 vehicles).
+      let x = 0;
+      let dx = 0;
+      for (let i = 0; i < steps; i++) {
+        dx += this.route.curves[(baseIndex + i) % nSeg];
+        x += dx;
+      }
+      const curveSeg = this.route.curves[seg];
+      x += dx * t2 + (curveSeg * t2 * t2) / 2;
+
+      const cx =
+        p.width / 2 - x * scale * halfW + v.laneOff * p.roadHalfWidth * scale * halfW;
 
       const screenH = sprite.worldH * scale * halfH;
       if (screenH < 3) continue;
@@ -363,6 +400,17 @@ export class Renderer {
 
       const dayAlpha = 1 - darkness;
       if (dayAlpha > 0.02) ctx.drawImage(sprite.day, sx, sy, screenW, h);
+      this.lastVehiclePositions.push({
+        sx,
+        sy,
+        w: screenW,
+        h,
+        key: `${v.cls}:${v.color}:${v.lane}`,
+        z: rel,
+        k,
+        t: t2,
+        speed: v.speed,
+      });
       if (darkness > 0.02) {
         ctx.globalAlpha = darkness;
         ctx.drawImage(sprite.night, sx, sy, screenW, h);
