@@ -62,11 +62,14 @@ Key invariants encoded in code (and tests):
 - Verification: 27 unit tests pass (monotonic perspective, 1/z falloff, 70–90% near-edge width, seam-continuous markings, seeded RNG); 8-check Playwright smoke test passes (advance/pause/resume/panel reveal+auto-hide/slider/no errors); screenshots at multiple times confirm motion and stable perspective at 60 fps.
 - **Gate passed:** perspective reads correctly.
 
-### Phase 2 — Curves, hills, roadside depth
-- Seeded route with long gentle curves + rolling hills (cubic/eased interpolation, clamped curvature); seamless route generation (curve/slope continuous across wrap).
-- Curve offsets accumulate per segment (classic dx-based pseudo-3D); hill elevation affects projection and painter's order (far→near) without cracks.
-- Roadside posts/lamps with correct depth scale + horizon occlusion.
-- **Tests:** route continuity at boundary; deterministic seed reproducibility.
+### Phase 2 — Curves, hills and roadside depth ✅ DONE (2026-12-05)
+- Seamless terrain: node-based curvature with smoothstep easing (C1 at the loop seam, forced ease-out tail) + integer-frequency sinusoid elevation (seamless by construction). Seeded, deterministic, amplitude-bounded (long lazy bends, rolling hills only).
+- Classic dx/curve integrator for lateral offset accumulation; elevation stored at segment boundaries so adjacent segments tile scanlines without gap rows on hills (first attempt used per-segment constant elevation → sky-gap "comb" at the horizon; fixed by boundary interpolation).
+- Two-pass renderer: `computeFrames` (near→far, reusable scratch, zero per-frame allocation) → `paintSegmentRows` + `paintSegmentSprites` (far→near, correct hill occlusion).
+- Roadside: seeded delineator posts (both sides, occasional skipped pairs for calm stretches) and alternating highway lamps; nearest-neighbour pixel sprites scaled by depth, skipped under 2 px.
+- Added `?dist=` QA hook for seam/hill screenshots.
+- Verification: 42 unit tests pass (terrain seam C1 continuity, amplitude/slope bounds, elevation wrap, surface projection); smoke test still 8/8; screenshots at mid-run and at the loop seam (dist=153400) show continuous road, gentle bend, stable horizon; 3-frame motion check shows smooth progression with no popping.
+- **Gate passed:** coherent scaling, lane continuity, seam-free travel.
 
 ### Phase 3 — Perpetual city + parallax
 - 3 offscreen city layers (far haze silhouette, mid buildings w/ window grids, near perimeter) generated deterministically from seed; long pattern + hand-authored landmark rectangles to break repetition.

@@ -6,8 +6,8 @@ day/night cycle. Built from `endless_drive_build_spec_v2.md` (the spec is the
 source of truth). TypeScript + Vite + Canvas 2D, all artwork generated
 procedurally at runtime — no external assets, fonts, or network requests.
 
-**Status: Phase 1 complete** (projection proof of concept — flat straight
-loop, sky/ground only). See `BUILD_PLAN.md` for the milestone plan.
+**Status: Phase 2 complete** (curves, hills, roadside depth — flat-color sky/ground
+still). See `BUILD_PLAN.md` for the milestone plan.
 
 ## Run
 
@@ -23,6 +23,7 @@ Dev-only visual verification helpers (use a cached Playwright chromium):
 
 ```bash
 npm run shot -- --wait 1200 --shots 3 --interval 1500 --debug   # screenshots
+npm run shot -- --query "dist=153400" --out shots/seam           # loop-seam QA frame
 node scripts/smoke.mjs                                          # controls smoke test
 ```
 
@@ -38,10 +39,15 @@ node scripts/smoke.mjs                                          # controls smoke
 - `src/math/projection.ts` — pure pseudo-3D projection (unit-tested)
 - `src/world/route.ts` — seamless looping route; markings derive from world
   distance and are continuous across the loop seam (unit-tested)
+- `src/world/terrain.ts` — seeded, C1-continuous curvature + seamless
+  sinusoid elevation profiles
+- `src/world/features.ts` — world-position-bound roadside descriptors
 - `src/render/road.ts` — row-rasterised segment strips (`fillRect` only, so
   pixel edges stay hard and crisp at any scale)
-- `src/render/renderer.ts` — layer order: sky → road (city/later layers slot
-  in between in Phase 3)
+- `src/render/roadside.ts` + `src/render/sprites.ts` — depth-scaled pixel
+  sprites, occluded correctly by hills
+- `src/render/renderer.ts` — layer order: sky → road → roadside (city layers
+  slot in between in Phase 3)
 - Logical resolution 384×216, integer-scaled nearest-neighbour fit; the
   canvas never renders at native display resolution.
 
@@ -54,10 +60,10 @@ at a domain root or a GitHub Pages subpath. For a project subpath override:
 BASE_PATH=/chillwave-road/ npm run build
 ```
 
-## Known limitations (Phase 1)
+## Known limitations (Phase 2)
 
-- Straight flat route only; curves/hills land in Phase 2.
-- No skyline, day/night, or roadside features yet (Phases 3–4).
+- No skyline, day/night, or traffic yet (Phases 3–4).
+- Lamp heads don't glow yet — they light up in Phase 4.
 - Settings panel is minimal (speed + pause); the full panel lands in Phase 5.
 - The 1 px yellow centre line reads "stepped" at some distances — inherent
   to pixel rasterisation; revisit if it looks noisy once the city is in.

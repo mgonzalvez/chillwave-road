@@ -39,6 +39,28 @@ export const ROAD = {
   lanes: 4,
 } as const;
 
+/** Terrain generation (spec §6.4: long gentle bends, small rolling hills). */
+export const TERRAIN = {
+  /** Max curvature per segment; keeps bends long and lazy. */
+  maxCurve: 3,
+  /** Sinusoid elevation amplitudes (world units), low/mid/high frequency. */
+  hillAmps: [320, 140, 50] as [number, number, number],
+} as const;
+
+/** Roadside feature placement (spec §9: intentional rhythm, calm stretches). */
+export const FEATURES = {
+  postSpacing: 20,
+  postSkipChance: 0.15,
+  lampSpacingMin: 90,
+  lampSpacingMax: 150,
+  /** Lateral offsets as fractions of road half-width. */
+  postOffset: 1.35,
+  lampOffset: 1.55,
+  /** World heights of the sprites. */
+  postWorldHeight: 350,
+  lampWorldHeight: 950,
+} as const;
+
 /** Speed constants. Default is a calm cruise; the slider only scales this. */
 export const SPEED = {
   baseUnitsPerSecond: 5000,

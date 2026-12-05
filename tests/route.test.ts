@@ -1,14 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
   createRoute,
+  elevationAt,
   groundShadePhase,
   isDashOn,
   scenePosition,
   segmentIndexAt,
 } from '../src/world/route';
-import { ROAD } from '../src/config';
+import { ROAD, TERRAIN, DEFAULTS } from '../src/config';
 
-const route = createRoute(ROAD.segmentCount, ROAD.segmentLength, ROAD.dashPeriod);
+const route = createRoute({
+  seed: DEFAULTS.worldSeed,
+  segmentCount: ROAD.segmentCount,
+  segmentLength: ROAD.segmentLength,
+  dashPeriod: ROAD.dashPeriod,
+  maxCurve: TERRAIN.maxCurve,
+  hillAmps: TERRAIN.hillAmps,
+});
 
 describe('createRoute', () => {
   it('loop length is an exact multiple of every marking period', () => {
@@ -44,6 +52,25 @@ describe('segmentIndexAt', () => {
     expect(segmentIndexAt(300, route)).toBe(1);
     expect(segmentIndexAt(route.length - 1, route)).toBe(route.segmentCount - 1);
     expect(segmentIndexAt(route.length, route)).toBe(0); // wrapped
+  });
+});
+
+describe('elevationAt', () => {
+  it('wraps seamlessly around the loop', () => {
+    const a = elevationAt(route, 123);
+    const b = elevationAt(route, route.length + 123);
+    const c = elevationAt(route, route.length * 3 + 123);
+    expect(a).toBeCloseTo(b, 9);
+    expect(a).toBeCloseTo(c, 9);
+  });
+
+  it('interpolates linearly within a segment', () => {
+    const i = 5;
+    const z0 = i * route.segmentLength;
+    const zm = z0 + route.segmentLength / 2;
+    const expected =
+      (route.elevations[i] + route.elevations[i + 1]) / 2;
+    expect(elevationAt(route, zm)).toBeCloseTo(expected, 9);
   });
 });
 

@@ -4,6 +4,7 @@ import {
   createProjectionParams,
   projectDepth,
   projectOffsetX,
+  projectSurface,
   type ProjectionParams,
 } from '../src/math/projection';
 import { PROJECTION } from '../src/config';
@@ -68,6 +69,25 @@ describe('projectDepth', () => {
   it('rejects non-positive depth', () => {
     expect(() => projectDepth(0, params)).toThrow(RangeError);
     expect(() => projectDepth(-10, params)).toThrow(RangeError);
+  });
+});
+
+describe('projectSurface', () => {
+  it('matches projectDepth on the flat datum (worldY = 0, camY = cameraHeight)', () => {
+    const flat = projectSurface(2000, 0, params.cameraHeight, params);
+    const depth = projectDepth(2000, params);
+    expect(flat.scale).toBe(depth.scale);
+    expect(flat.y).toBeCloseTo(depth.y, 9);
+  });
+
+  it('projects higher terrain higher on screen (smaller y)', () => {
+    const low = projectSurface(2000, 0, params.cameraHeight + 300, params);
+    const high = projectSurface(2000, 300, params.cameraHeight + 300, params);
+    expect(high.y).toBeLessThan(low.y);
+  });
+
+  it('rejects non-positive depth', () => {
+    expect(() => projectSurface(0, 0, 1, params)).toThrow(RangeError);
   });
 });
 

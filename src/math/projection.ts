@@ -55,6 +55,27 @@ export function projectDepth(z: number, p: ProjectionParams): Projected {
   };
 }
 
+/**
+ * Project the road surface at depth z, given the segment's world elevation
+ * and the camera's world Y (which follows the road under the camera on
+ * hills). Higher terrain projects higher on screen (smaller y).
+ */
+export function projectSurface(
+  z: number,
+  worldY: number,
+  camY: number,
+  p: ProjectionParams,
+): { scale: number; y: number } {
+  if (z <= 0) {
+    throw new RangeError(`projectSurface requires z > 0, got ${z}`);
+  }
+  const scale = p.cameraDepth / z;
+  return {
+    scale,
+    y: p.horizonY + scale * (camY - worldY) * (p.height / 2),
+  };
+}
+
 /** Screen x for a lateral world offset at a given depth. */
 export function projectOffsetX(offset: number, z: number, centerX: number, p: ProjectionParams): number {
   return centerX + (p.cameraDepth / z) * offset * (p.width / 2);

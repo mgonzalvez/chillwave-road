@@ -1,22 +1,48 @@
 /**
  * Scene renderer: owns the layer order (spec §11):
- *   sky → (far hills → city in later phases) → ground/road → roadside → UI
- * Phase 1 draws sky + road only.
+ *   sky → (far hills → city in Phase 3) → road/ground → roadside sprites
+ * Phase 2 adds curves, hills, and projected roadside features.
  */
 
-import { DEFAULTS, PROJECTION, ROAD } from '../config';
+import { DEFAULTS, FEATURES, PROJECTION, ROAD, TERRAIN } from '../config';
 import { createProjectionParams, type ProjectionParams } from '../math/projection';
-import { createRoute, scenePosition, type Route } from '../world/route';
+import { createFeatures, type RoadsideFeature } from '../world/features';
+import { createRng } from '../world/seededRandom';
+import { createRoute, elevationAt, scenePosition, type Route } from '../world/route';
 import { dayPalette, type Palette } from './palette';
-import { drawRoad } from './road';
+import { computeFrames, paintSegmentRows, type SegmentFrame } from './road';
+import { paintSegmentSprites } from './roadside';
+import { createSprites, type SpriteSet } from './sprites';
+
+const frames: SegmentFrame[] = [];
 
 export class Renderer {
   readonly route: Route;
   readonly params: ProjectionParams;
+  private readonly features: RoadsideFeature[][];
+  private readonly sprites: SpriteSet;
   private palette: Palette;
 
   constructor() {
-    this.route = createRoute(ROAD.segmentCount, ROAD.segmentLength, ROAD.dashPeriod);
+    this.route = createRoute({
+      seed: DEFAULTS.worldSeed,
+      segmentCount: ROAD.segmentCount,
+      segmentLength: ROAD.segmentLength,
+      dashPeriod: ROAD.dashPeriod,
+      maxCurve: TERRAIN.maxCurve,
+      hillAmps: TERRAIN.hillAmps,
+    });
+    this.features = createFeatures(
+      createRng(DEFAULTS.worldSeed + 1),
+      this.route,
+      {
+        postSpacing: FEATURES.postSpacing,
+        postSkipChance: FEATURES.postSkipChance,
+        lampSpacingMin: FEATURES.lampSpacingMin,
+        lampSpacingMax: FEATURES.lampSpacingMax,
+      },
+    );
+    this.sprites = createSprites();
     this.params = createProjectionParams(DEFAULTS.logicalWidth, DEFAULTS.logicalHeight, {
       fieldOfView: PROJECTION.fieldOfView,
       cameraHeight: PROJECTION.cameraHeight,
@@ -29,21 +55,30 @@ export class Renderer {
   render(ctx: CanvasRenderingContext2D, travelDistance: number): void {
     const { width, height } = this.params;
     const camZ = scenePosition(travelDistance, this.route);
+    const camY = PROJECTION.cameraHeight + elevationAt(this.route, camZ);
 
     // Sky first over the whole frame; ground bands paint over everything
     // below the farthest projected row, leaving no unpainted seam rows.
     ctx.fillStyle = this.palette.sky;
     ctx.fillRect(0, 0, width, height);
 
-    // Road + ground bands (they cover everything below the horizon).
-    drawRoad(ctx, {
-      camZ,
-      route: this.route,
-      params: this.params,
-      centerX: width / 2,
-      palette: this.palette,
-      drawDistance: ROAD.drawDistance,
-      nearClip: PROJECTION.nearClip,
-    });
+    const n = computeFrames(
+      {
+        camZ,
+        camY,
+        route: this.route,
+        params: this.params,
+        drawDistance: ROAD.drawDistance,
+        nearClip: PROJECTION.nearClip,
+        features: this.features,
+      },
+      frames,
+    );
+
+    // Far → near: nearer geometry occludes farther geometry (hills, sprites).
+    for (let k = n - 1; k >= 0; k--) {
+      paintSegmentRows(ctx, { route: this.route, params: this.params, palette: this.palette }, frames[k]);
+      paintSegmentSprites(ctx, this.params, this.sprites, frames[k]);
+    }
   }
 }

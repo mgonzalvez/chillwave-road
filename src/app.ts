@@ -46,8 +46,12 @@ export class ChillwaveApp {
       onPauseChange: (paused) => this.setPaused(paused),
     });
     this.debug = createDebugOverlay();
-    this.debugEnabled = new URLSearchParams(location.search).has('debug');
+    const query = new URLSearchParams(location.search);
+    this.debugEnabled = query.has('debug');
     if (this.debugEnabled) this.debug.el.hidden = false;
+    // QA hook: start at a specific travel distance (e.g. ?dist=153000).
+    const dist = Number(query.get('dist'));
+    if (Number.isFinite(dist) && dist >= 0) this.travelDistance = dist;
   }
 
   mount(): void {

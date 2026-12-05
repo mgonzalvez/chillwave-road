@@ -15,6 +15,7 @@ const waitMs = Number(getOpt('wait', 1500));
 const shots = Number(getOpt('shots', 1));
 const intervalMs = Number(getOpt('interval', 1000));
 const debug = args.includes('--debug');
+const query = getOpt('query', '');
 const outDir = getOpt('out', 'shots');
 
 function findHeadlessShell() {
@@ -56,7 +57,7 @@ try {
 
   const browser = await chromium.launch({ executablePath: findHeadlessShell() });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
-  const url = `http://127.0.0.1:${PORT}/${debug ? '?debug=1' : ''}`;
+  const url = `http://127.0.0.1:${PORT}/?${[debug ? 'debug=1' : '', query].filter(Boolean).join('&')}`;
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
