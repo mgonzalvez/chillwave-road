@@ -71,7 +71,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     dayLengthMinutes: num('dayLengthMinutes', 1, 1440, d.dayLengthMinutes),
     clockMode: enumOf('clockMode', ['simulated', 'fixed', 'system'] as const, d.clockMode),
     timeMinutes: num('timeMinutes', 0, 1439.9, d.timeMinutes),
-    roadProfile: enumOf('roadProfile', ['straight', 'gentle-winding'] as const, d.roadProfile),
+    roadProfile: enumOf('roadProfile', ['straight', 'gentle-winding', 'curvy'] as const, d.roadProfile),
     detail: enumOf('detail', ['low', 'medium', 'high'] as const, d.detail),
     targetFps: oneOf([30, 60] as const)(r['targetFps']) ? (r['targetFps'] as 30 | 60) : d.targetFps,
     stars: bool('stars', d.stars),

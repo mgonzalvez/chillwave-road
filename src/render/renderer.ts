@@ -10,7 +10,7 @@
  * night lighting follows each phase without per-frame rasterisation cost.
  */
 
-import { DEFAULTS, DETAIL_PRESETS, FEATURES, PROJECTION, ROAD, ROAD_PROFILES, TERRAIN } from '../config';
+import { DEFAULTS, DETAIL_PRESETS, FEATURES, PROJECTION, ROAD, ROAD_PROFILES } from '../config';
 import { clamp } from '../math/interpolation';
 import type { Settings } from '../settings';
 import { createProjectionParams, type ProjectionParams } from '../math/projection';
@@ -76,13 +76,14 @@ export class Renderer {
    * profiles only changes curvature.
    */
   private initWorld(): void {
+    const profile = ROAD_PROFILES[this.settings.roadProfile];
     this.route = createRoute({
       seed: DEFAULTS.worldSeed,
       segmentCount: ROAD.segmentCount,
       segmentLength: ROAD.segmentLength,
       dashPeriod: ROAD.dashPeriod,
-      maxCurve: ROAD_PROFILES[this.settings.roadProfile],
-      hillAmps: TERRAIN.hillAmps,
+      maxCurve: profile.maxCurve,
+      hillAmps: profile.hillAmps,
     });
     this.features = createFeatures(
       createRng(DEFAULTS.worldSeed + 1),
@@ -93,11 +94,12 @@ export class Renderer {
         lampSpacingMin: FEATURES.lampSpacingMin,
         lampSpacingMax: FEATURES.lampSpacingMax,
       },
+      DEFAULTS.worldSeed + 5,
     );
     // Parallax from windowed local curvature (camera yaw), seam-continuous.
-    // 40 px per unit of windowed curvature keeps the city gently aligned
-    // with bends (~10–15 px at mid-curve) without ever sliding like a banner.
-    this.skylineShift = computeCurvatureShift(this.route.curves, 60, 40);
+    // Scale is per-profile: curvy roads sway the city less per unit of
+    // curvature so the horizon drift stays gentle.
+    this.skylineShift = computeCurvatureShift(this.route.curves, 60, profile.shiftScale);
 
     const detail = DETAIL_PRESETS[this.settings.detail];
     this.drawDistance = detail.drawDistance;
@@ -160,7 +162,7 @@ export class Renderer {
   }
 
   render(ctx: CanvasRenderingContext2D, travelDistance: number, minutes: number): void {
-    const { width, horizonY } = this.params;
+    const { width, height, horizonY } = this.params;
     const palette = paletteAt(minutes);
     const camZ = scenePosition(travelDistance, this.route);
     const camY = PROJECTION.cameraHeight + elevationAt(this.route, camZ);
@@ -172,12 +174,14 @@ export class Renderer {
       this.skyline = this.buildSkylineFor(palette);
     }
 
-    // Sky gradient.
+    // Sky gradient over the whole frame: ground bands paint over everything
+    // below the farthest projected row, so no unpainted (transparent) rows
+    // remain between the skyline base and the first ground band.
     const grad = ctx.createLinearGradient(0, 0, 0, horizonY + 1);
     grad.addColorStop(0, palette.skyTop);
     grad.addColorStop(1, palette.skyBottom);
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, horizonY + 1);
+    ctx.fillRect(0, 0, width, height);
 
     // Stars (static field, no twinkle; fade in after dusk).
     if (this.showStars && palette.starAlpha > 0.02) {
@@ -244,7 +248,7 @@ export class Renderer {
     // Far → near: nearer geometry occludes farther geometry (hills, sprites).
     for (let k = n - 1; k >= 0; k--) {
       paintSegmentRows(ctx, { route: this.route, params: this.params, palette }, frames[k]);
-      paintSegmentSprites(ctx, this.params, this.sprites, frames[k], lampGlow);
+      paintSegmentSprites(ctx, this.params, this.sprites, frames[k], lampGlow, palette.lampGlow);
     }
   }
 

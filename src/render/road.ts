@@ -139,13 +139,18 @@ export function paintSegmentRows(
   const rowEnd = Math.min(Math.round(f.yN), p.height);
   if (rowEnd <= rowStart) return;
 
+  // The farthest segment may project a fraction of a row above the first
+  // rasterised row; clamp its top to the horizon line so the skyline base
+  // always sits on ground instead of a sky gap.
+  const top = Math.max(Math.min(rowStart, p.horizonY + 1), 0);
+
   const groundColor = f.shade === 0 ? palette.groundA : palette.groundB;
   const rumbleColor = f.dashOn ? palette.rumbleA : palette.rumbleB;
 
   const rowSpan = f.yN - f.yF;
   const xSpan = f.xOffF - f.xOffN;
 
-  for (let row = rowStart; row < rowEnd; row++) {
+  for (let row = top; row < rowEnd; row++) {
     // Interpolation parameter at the row's centre for stable sampling.
     const t = rowSpan > 0 ? (row + 0.5 - f.yF) / rowSpan : 1;
     const scale = f.scaleF + (f.scaleN - f.scaleF) * t;

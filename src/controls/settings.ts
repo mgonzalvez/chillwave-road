@@ -115,6 +115,7 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
   for (const [v, t] of [
     ['straight', 'Mostly straight'],
     ['gentle-winding', 'Gentle winding'],
+    ['curvy', 'Curvy (alpine)'],
   ] as const) {
     const opt = document.createElement('option');
     opt.value = v;

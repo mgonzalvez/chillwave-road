@@ -1,0 +1,168 @@
+# Chillwave Road — Build Plan v3 (Arcade Addendum)
+
+Supersedes/extends `endless_drive_build_spec_v2.md` for new features only.
+v2's four locked decisions stay TRUE in **screensaver mode** (default); v3
+features live in **arcade mode** (settings toggle). Scenery upgrades (trees,
+billboards, curvier road, traffic) benefit both modes.
+
+## 0. How the conflict with v2 is resolved
+
+v2 locked: road-only camera, no HUD, calm cruise, no gameplay. v3 asks for a
+chase car, gauges, a map, traffic, laps. Resolution:
+
+- `settings.mode: 'screensaver' | 'arcade'` (default `screensaver`).
+- Screensaver mode renders exactly as today (plus new scenery).
+- Arcade mode adds: player car (chase cam), traffic, HUD toggles, lap logic.
+- v2 §9 already allowed distant billboards, tree clusters and optional
+  ambient traffic as a toggle — so those are v2-legal in both modes.
+
+## 1. Requested features → design
+
+### 1.1 Traffic: cars, trucks, distinct silhouettes, color variants
+- **Sprite factory** (`render/vehicles.ts`): pixel-art vehicle sprites
+  generated at init into offscreen canvases. Classes with clearly distinct
+  silhouettes at 384×216: sedan, coupe (low/wedge), hatchback, pickup,
+  van/box, semi truck (cab+trailer), bus. Each class × 8-color palette
+  (pre-rendered palette swaps, no runtime tinting).
+- Night variants: headlight glow + taillight pixels (ties into existing
+  `palette.windowGlow/lampGlow` lighting).
+- **Traffic AI** (`world/traffic.ts`): seeded density setting (0–8 vehicles);
+  each has class, color, lane, cruise speed; deterministic overtake logic
+  (lane change when a slower vehicle is within gap); positions advance at own
+  speed and wrap with the loop. No collisions in v3 (spec §15 spirit);
+  vehicles never intersect the player (simple lane arbitration).
+- Rendered inside the existing far→near segment pass (same depth scaling and
+  hill occlusion as roadside sprites).
+
+### 1.2 Player car chase view + arcade physics
+- **Physics** (`sim/carPhysics.ts`, pure + unit-tested): throttle/brake/steer
+  inputs → speed with accel curve, drag, brake decel; steering → lateral
+  offset scaled by speed; centrifugal push `curvature × speed² × grip`;
+  grip loss clamped so the curvy preset stays stable.
+- **Chase camera**: player sprite pinned near bottom centre with steering
+  frames (lean left/straight/right) + brake-light frame; camera centerX
+  partially follows lateral offset; curves push the car outward and it
+  counter-steers (visual only).
+- **Autopilot default** (screensaver spirit): auto throttle, curve-aware
+  steering, traffic-following lane choice. Optional `manual drive` setting
+  enables arrows/WASD. **Open question Q1.**
+
+### 1.3 Start & finish line
+- Checkered band across the road at segment 0 + a start gantry sprite.
+- Lap detection when `travelDistance` crosses the loop boundary (arcade only):
+  lap counter, lap time, best lap (persisted like settings).
+
+### 1.4 Billboards: punny fake products + easter eggs
+- Billboard sprite = posts + panel + **3×5 bitmap pixel font** (new, needed
+  for puns and HUD digits too). Panel color/layout variants.
+- Punny product list (original, no trademarks), e.g.:
+  GONZ COLA — now 20% more pixel · PnP MOTORS — print, prototype, postpone ·
+  KERNING & SONS — tracking since 1991 · LOREM IPSUM — filler that fills ·
+  16-BIT ENERGY · DIAL-UP & TOWNS — 56k towing · CHEAP GREY — now with less
+  blue · TOFU MOTOR OIL — bean efficient · HYPERLOOP BUS — arrives eventually
+- **Easter eggs**: rare 1-in-N panels with special art (a pixel cat tower at
+  night, a billboard that says HELLO FROM PHASE 3, portfolio references like
+  GONZHOME / LAUNCHPAD / PNPDAILY as "sponsors"). **Open question Q5.**
+
+### 1.5 Trees of various sizes
+- Three tree sprite sizes (pixel trunk + stepped canopy), seeded clusters on
+  shoulders beyond posts/lamps; keeps v2's calm rhythm (cluster density low).
+
+### 1.6 Even curvier road option
+- New profile `curvy` (alpine): maxCurve ~6–8 and larger hill amps, still
+  eased/clamped for stability; tested for seam continuity + slope bounds.
+- Settings road select gains the third option.
+
+### 1.7 HUD options: speedometer, tachometer, map, etc.
+- Canvas-drawn SNES-style cluster, each independently toggleable:
+  - **Speedometer**: analog needle (0–240) or digital readout.
+  - **Tachometer**: needle from pseudo-RPM (speed + fake gear steps for feel).
+  - **Map**: top-down route polyline precomputed by integrating heading
+    around the loop; car dot + start-line marker; inset corner.
+  - **Lap/position**: lap counter + best lap (arcade); position only if
+    rivals exist (backlog §3.3).
+- Hidden entirely in screensaver mode.
+
+## 2. Suggested extras for "Top Gear on SNES" feel (prioritised)
+
+1. **Night headlights** (player + traffic): light cones/glow sprites — biggest
+   visual win, reuses existing lighting. [high]
+2. **Rival racers + position counter**: 3–5 named AI rivals with distinct
+   cars; classic Top Gear structure. [high, medium cost]
+3. **Broadcast/heli cam mode**: side-on cinematic camera — very Top Gear.
+   [medium]
+4. **Optional audio**: procedural engine hum (WebAudio osc, pitch from RPM)
+   + brake skids; chiptune "radio" optional; all off by default. [medium]
+5. **Weather toggle**: clear / fog / rain streaks — fog pairs beautifully
+   with the existing haze band. [medium]
+6. **Player car + plate customisation**: class/color pick, joke plates
+   ("PnP 4LYF"). [low]
+7. **Speed-line / FOV kick at 2×+**: subtle, only in arcade mode. [low]
+8. **Photo mode**: hide UI + freeze time-of-day for screenshots. [low]
+
+## 3. Architecture impact
+
+```text
+new/changed modules:
+  sim/carPhysics.ts        — pure arcade physics + autopilot (testable)
+  world/traffic.ts         — seeded traffic AI (testable)
+  world/font.ts            — 3×5 bitmap font (puns, HUD digits)
+  render/vehicles.ts       — sprite factory + painter (traffic, player)
+  render/hud.ts            — gauges, map, laps (arcade only)
+  render/sprites.ts        — + trees, billboards, gantry, checkered line
+  world/features.ts        — + tree clusters, billboard placements, easter eggs
+  config.ts                — + curvy profile, traffic density, HUD toggles
+  settings.ts              — + mode, manual drive, HUD toggles, traffic density
+  controls/settings.ts     — mode section, HUD section, new road option
+  renderer.ts              — mode branch: chase cam + vehicle pass + HUD pass
+```
+
+Performance rules carried over: sprite atlases pre-rendered at init, no
+per-frame allocation, traffic capped by draw distance, HUD redrawn only on
+value change (throttled ~10 Hz).
+
+## 4. v3 milestones (same gate discipline as v2)
+
+- **Phase 7 — Scenery ✅ DONE (2026-12-05)**: trees (3 sizes, day/night crossfade),
+  billboards with 3×5 bitmap font (12 generic puns + 5 easter eggs incl.
+  portfolio references), curvy (alpine) road profile with per-profile
+  parallax scale. Gate: puns legible at mid-distance (min billboard size
+  10 px), trees read at distance, curvy sweeps visibly stronger than gentle;
+  screenshot gate also caught and fixed a pre-existing transparent-row black
+  horizon band (sky fill regressed in the Phase 5 rewrite) and far-billboard
+  smudges. 83 unit tests; smoke 23/23; deploy verify OK.
+- **Phase 8 — Traffic**: sprite factory, palette variants, night lights,
+  traffic AI, ambient rendering in both modes. Gate: silhouettes distinct at
+  logical res; no flicker; density setting stable.
+- **Phase 9 — Player car**: physics, chase cam, steering frames, autopilot,
+  manual toggle. Gate: physics unit tests; chase view stable on curvy preset.
+- **Phase 10 — Race furniture**: start/finish line, gantry, laps, HUD
+  (speedo/tacho/map), mode toggle. Gate: HUD legible; laps accurate across
+  seam; screensaver mode provably unchanged (pixel-diff vs v2 build).
+- **Phase 11 — Rivals + extras backlog**: rival racers + position counter
+  (decision: in scope), then §2 picks as agreed; v3 acceptance doc + QA
+  harness extension.
+
+Tests per phase: physics determinism/stability, traffic determinism + lane
+arbitration, sprite bounds, font glyph coverage, map polyline closure, HUD
+needle mapping, settings sanitisation for new fields.
+
+## 5. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Vehicle sprites unreadable at 384×216 | Design at 2× then downsample-nearest; screenshot gate per class |
+| Traffic + sprites drop fps | Cap active vehicles by detail preset; atlas blits only |
+| Curvy preset destabilises physics | Grip clamp + slope/curvature bounds unit-tested before ship |
+| Mode split doubles test surface | Screensaver mode regression = pixel-diff gate (Phase 10) |
+| Feature creep vs calm identity | Screensaver stays default; arcade is opt-in |
+
+## 6. Decisions (answered 2026-12-05)
+
+1. **Drive model**: autopilot default + manual drive toggle. ✅
+2. **Audio**: backlog (not v3 core). ✅
+3. **Rivals/positions**: in scope for v3 now. ✅
+4. **Default mode**: screensaver, with a switch to arcade (auto-driven chase
+   view + HUD). ✅
+5. **Easter eggs**: mostly generic puns, with a few portfolio references
+   (GONZHOME / LAUNCHPAD / PNPDAILY as billboard "sponsors"). ✅

@@ -38,6 +38,15 @@ node scripts/smoke.mjs                                          # controls smoke
 - `?debug=1` URL parameter — FPS / distance / speed / city-shift / clock overlay
 - `?dist=`, `?time=`, `?clock=`, `?daylen=` — QA hooks
 
+## Scenery (v3 Phase 7)
+
+Roadside trees in three sizes and billboards with original pixel-font puns
+(GONZ COLA — MORE PIXEL! · KERNING & SONS — TRACKING 1991 · …) plus rare
+easter-egg signs referencing the portfolio (GONZHOME / LAUNCHPAD / PNPDAILY).
+Trees and billboards crossfade between day and night variants with the
+lighting cycle. The Road select also offers a **Curvy (alpine)** profile with
+stronger sweeps and bigger hills.
+
 Settings (speed, day length, time mode, time-of-day scrubber, road profile,
 detail, target fps, stars/clouds/city-lights/CRT) persist in localStorage and
 survive corrupt or blocked storage.

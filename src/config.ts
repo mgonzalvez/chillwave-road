@@ -47,10 +47,11 @@ export const TERRAIN = {
   hillAmps: [320, 140, 50] as [number, number, number],
 } as const;
 
-/** Road profile presets (spec §10: mostly straight / gentle winding). */
+/** Road profile presets (spec §10 + v3 curvy option). */
 export const ROAD_PROFILES = {
-  straight: 0.5,
-  'gentle-winding': TERRAIN.maxCurve,
+  straight: { maxCurve: 0.5, hillAmps: [320, 140, 50] as [number, number, number], shiftScale: 40 },
+  'gentle-winding': { maxCurve: 3, hillAmps: [320, 140, 50] as [number, number, number], shiftScale: 40 },
+  curvy: { maxCurve: 10, hillAmps: [520, 220, 80] as [number, number, number], shiftScale: 6 },
 } as const;
 export type RoadProfile = keyof typeof ROAD_PROFILES;
 
