@@ -323,6 +323,27 @@ try {
   check('HUD toggle persists to storage', storedHud?.hudMap === false, JSON.stringify(storedHud?.hudMap));
   await page.click('#setting-hudMap'); // restore for later runs
 
+  // ---- Phase 11: rivals, position, courses ------------------------------
+  await page.goto(`http://127.0.0.1:${PORT}/?mode=arcade&clock=fixed&time=12:00&dist=20000`, { waitUntil: 'load' });
+  // Sample early: at speed the grid rivals fall behind the camera within
+  // half a second, so the tag check has to catch them in the near window.
+  await page.waitForTimeout(300);
+  const namedVehicles = await page.evaluate(() => (window.__cwrVehicles || []).filter((v) => v.name).length);
+  check('arcade: rival name tags drawn', namedVehicles >= 1, `named=${namedVehicles}`);
+  await page.waitForTimeout(2200);
+  const raceState = await page.evaluate(() => window.__cwrHud);
+  check('arcade: position counter populated', raceState && raceState.field === 5 && raceState.pos >= 1 && raceState.pos <= 5, JSON.stringify(raceState));
+  check('arcade: player reaches cruise (no leader-match deadlock)', raceState && raceState.kph > 100, `kph=${raceState?.kph}`);
+
+  // Course select persists and changes the route.
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('s');
+  await page.waitForTimeout(300);
+  await page.selectOption('#settings-panel select[aria-label="Course"]', 'neon-grid');
+  await page.waitForTimeout(200);
+  const storedCourse = await readStored();
+  check('course choice persists to storage', storedCourse?.course === 'neon-grid', JSON.stringify(storedCourse?.course));
+
   check('no page errors', errors.length === 0, errors.join('; '));
 
   await browser.close();

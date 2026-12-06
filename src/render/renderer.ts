@@ -49,6 +49,8 @@ import { buildCourse, courseById, type CourseRoute } from '../world/courses';
 import { Hud, gearFor, speedToKph, type HudState } from './hud';
 import { GANTRY_HEIGHT, GANTRY_WIDTH, buildGantry } from './gantry';
 import { loadRecords, saveRecords } from '../controls/storage';
+import { createRivals, gridRivals, racePosition } from '../world/rivals';
+import { drawText, textWidth } from '../world/font';
 
 /** Gantry spans this many road widths (posts just outside the shoulders). */
 const GANTRY_SPAN = 2.6;
@@ -86,7 +88,10 @@ export class Renderer {
   private showCityLights = true;
   private lastCityShift = 0;
   private readonly allTraffic: TrafficVehicle[];
+  private readonly rivals: TrafficVehicle[];
   private traffic: TrafficVehicle[] = [];
+  /** What the sim/painter iterate: ambient traffic (+ rivals in arcade). */
+  private fleet: TrafficVehicle[] = [];
   private readonly trafficRng = createRng(DEFAULTS.worldSeed + 99);
   private readonly vehicleSprites: VehicleSprite[][];
   private readonly buckets: TrafficVehicle[][] = [];
@@ -98,10 +103,12 @@ export class Renderer {
   private bestLapSaved = Number.POSITIVE_INFINITY; // ∞ = nothing persisted yet
   private lapsResetPending = false;
   /** Live HUD diagnostics (QA hook via window.__cwrHud). */
-  readonly hudState = { drawn: false, kph: 0, lap: 1 };
+  readonly hudState = { drawn: false, kph: 0, lap: 1, pos: 1, field: 1 };
   private readonly hudScratch: HudState = {
     kph: 0, gear: 1, rpm: 0, lap: 1, lapTime: 0, bestLap: null, mapProgress: 0,
     courseName: '',
+    pos: 1,
+    field: 1,
   };
   private readonly playerState: PlayerState = (() => {
     // Start centred in a lane, not straddling the double yellow.
@@ -151,6 +158,10 @@ export class Renderer {
     this.allTraffic = createTraffic(DEFAULTS.worldSeed + 7, 12, SPEED.baseUnitsPerSecond);
     seedPositions(this.allTraffic, this.route.length);
     this.traffic = this.allTraffic.slice(0, this.settings.trafficDensity);
+    // Rivals (arcade only): signature cars with names and race totals.
+    this.rivals = createRivals(DEFAULTS.worldSeed + 13, SPEED.baseUnitsPerSecond);
+    gridRivals(this.rivals, this.route.length, 0);
+    this.fleet = this.buildFleet();
   }
 
   /**
@@ -221,16 +232,27 @@ export class Renderer {
     }
     if (s.trafficDensity !== prev.trafficDensity) {
       this.traffic = this.allTraffic.slice(0, s.trafficDensity);
+      this.fleet = this.buildFleet();
     }
     // Mode switch polish: laps are measured per arcade session; the
     // persisted best lap survives. The re-anchor happens on the next
     // render frame, which is where travelDistance is known.
-    if (s.mode !== prev.mode) this.lapsResetPending = true;
+    if (s.mode !== prev.mode) {
+      this.lapsResetPending = true;
+      this.fleet = this.buildFleet();
+    }
     this.hud?.setVisibility(s.hudSpeedo, s.hudTacho, s.hudMap);
     this.hud?.markDirty();
     this.showStars = s.stars;
     this.showClouds = s.clouds;
     this.showCityLights = s.cityLights;
+  }
+
+  /** Ambient slice (+ rivals in arcade): the simulated/painted fleet. */
+  private buildFleet(): TrafficVehicle[] {
+    return this.settings.mode === 'arcade'
+      ? this.traffic.concat(this.rivals)
+      : this.traffic;
   }
 
   /** Re-anchor lap counting to the current distance (QA `?dist=` hook). */
@@ -239,6 +261,8 @@ export class Renderer {
     this.lapTracker.laps = 0;
     this.lapTracker.lapTime = 0;
     this.lapTracker.lastLap = null;
+    // A fresh race starts on the grid, level with the car.
+    gridRivals(this.rivals, this.route.length, travelDistance);
   }
 
   /** Draw distance actually in use (debug overlay). */
@@ -260,6 +284,7 @@ export class Renderer {
     sy: number;
     w: number;
     h: number;
+    name?: string;
     key: string;
     z: number;
     k: number;
@@ -290,7 +315,7 @@ export class Renderer {
     const camZ = scenePosition(travelDistance, this.route);
     const arcade = this.settings.mode === 'arcade';
     if (dt > 0) {
-      updateTraffic(this.traffic, dt, this.route.length, {
+      updateTraffic(this.fleet, dt, this.route.length, {
         rng: this.trafficRng,
         camZ,
         limit: ROAD.drawDistance * this.route.segmentLength,
@@ -306,8 +331,13 @@ export class Renderer {
         const segLen = this.route.segmentLength;
         const nSeg = this.route.segmentCount;
         const ahead: TrafficSample[] = [];
-        for (const v of this.traffic) {
-          const rel = wrapMod(v.pos - camZ, this.route.length);
+        // Leaders are measured from the player's NOSE, not the camera: a
+        // car between camera and nose (e.g. a grid rival falling back) must
+        // not be treated as a leader, or player-matches-leader and
+        // phantom-leader-matches-player spiral both speeds to zero.
+        const noseZ = camZ + PLAYER_Z;
+        for (const v of this.fleet) {
+          const rel = wrapMod(v.pos - noseZ, this.route.length);
           if (rel < 12000) ahead.push({ rel, lane: v.lane, speed: v.speed, laneOff: v.laneOff });
         }
         ahead.sort((a, b) => a.rel - b.rel);
@@ -322,7 +352,7 @@ export class Renderer {
         });
         const out = resolvePlayerContacts(
           this.playerState,
-          this.traffic,
+          this.fleet,
           camZ,
           this.route.length,
           this.params.roadHalfWidth,
@@ -337,7 +367,7 @@ export class Renderer {
         let best = Infinity;
         let relN = 0;
         let latN = 0;
-        for (const v of this.traffic) {
+        for (const v of this.fleet) {
           const rel = wrapMod(v.pos - (camZ + PLAYER_Z), this.route.length);
           if (rel > 0 && rel < 12000 && rel < best) {
             best = rel;
@@ -485,12 +515,17 @@ export class Renderer {
       s.bestLap = this.lapTracker.bestLap;
       s.mapProgress = wrapMod(camZ + PLAYER_Z, this.route.length) / this.route.length;
       s.courseName = courseById(this.settings.course).name;
+      const race = racePosition(travelDistance, this.rivals);
+      s.pos = race.pos;
+      s.field = race.field;
       this.hud.update(s, dt);
       ctx.drawImage(this.hud.canvas, 0, 0);
     }
     this.hudState.drawn = arcade;
     this.hudState.kph = Math.round(speedToKph(this.playerState.speed));
     this.hudState.lap = this.lapTracker.laps + 1;
+    this.hudState.pos = this.hudScratch.pos;
+    this.hudState.field = this.hudScratch.field;
   }
 
   /**
@@ -598,7 +633,7 @@ export class Renderer {
     }
     const limit = n * segLen;
     let visible = 0;
-    for (const v of this.traffic) {
+    for (const v of this.fleet) {
       const rel = wrapMod(v.pos - camZ, this.route.length);
       if (rel >= limit) continue;
       const k = Math.floor((rel + frac) / segLen);
@@ -690,6 +725,7 @@ export class Renderer {
         sy,
         w: screenW,
         h,
+        name: v.name,
         key: `${v.cls}:${v.color}:${v.lane}`,
         z: rel,
         k,
@@ -706,6 +742,19 @@ export class Renderer {
         ctx.fillStyle = '#ff5a4a';
         ctx.fillRect(sx, sy + h - glow, glow, glow);
         ctx.fillRect(sx + screenW - glow, sy + h - glow, glow, glow);
+        ctx.globalAlpha = 1;
+      }
+      // Rival name tags: only once the car is big enough to read.
+      if (v.name !== undefined && screenW >= 10) {
+        const tag = v.name;
+        ctx.globalAlpha = 0.85;
+        drawText(
+          ctx,
+          Math.round(sx + screenW / 2 - textWidth(tag) / 2),
+          sy - 7,
+          tag,
+          '#f2ead8',
+        );
         ctx.globalAlpha = 1;
       }
     }

@@ -249,6 +249,8 @@ export function updateTraffic(
     v.targetSmooth += (target - v.targetSmooth) * Math.min(1, 2 * dt);
     v.speed += (v.targetSmooth - v.speed) * Math.min(1, 3 * dt);
     v.pos = wrapMod(v.pos + v.speed * dt, routeLength);
+    // Racers keep a monotonic race total (laps + position survive wrapping).
+    if (v.name !== undefined) v.total = (v.total ?? v.pos) + v.speed * dt;
 
     // Lateral lane interpolation.
     const targetOff = LANE_OFFSETS[v.laneTarget];
@@ -276,7 +278,7 @@ export function updateTraffic(
     // ahead that their sprite is sub-pixel (invisible anyway) — are re-seeded
     // near the far end of the visible window, so presence never pops and
     // empty stretches disappear from t=0.
-    if (opts?.rng && opts.camZ !== undefined && opts.limit) {
+    if (opts?.rng && opts.camZ !== undefined && opts.limit && v.name === undefined) {
       const rel = wrapMod(v.pos - opts.camZ, routeLength);
       const behind = rel > routeLength - 3000;
       const farAhead = rel > opts.limit * 1.15 && rel < routeLength - 3000;

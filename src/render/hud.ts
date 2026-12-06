@@ -69,6 +69,9 @@ export interface HudState {
   mapProgress: number;
   /** Course name, labelled under the map inset. */
   courseName: string;
+  /** Race position and field size (arcade rivals). */
+  pos: number;
+  field: number;
 }
 
 const PANEL_BG = '#0a0e16';
@@ -303,17 +306,23 @@ export class Hud {
   }
 
   private paintLapStrip(s: HudState): void {
+    const posText = s.field > 1 ? `POS ${s.pos}/${s.field}` : '';
     const lapText = `LAP ${s.lap}`;
     const timeText = formatLapTime(s.lapTime);
     const bestText = `BEST ${formatLapTime(s.bestLap)}`;
     const gap = 6;
     const w =
+      (posText ? textWidth(posText) + gap : 0) +
       textWidth(lapText) + gap + textWidth(timeText) + gap + textWidth(bestText) + 10;
     const x = Math.round((this.width - w) / 2);
     const y = 4;
     this.panel(x, y, w, 13);
     let cx = x + 5;
     const cy = y + 4;
+    if (posText) {
+      drawText(this.ctx, cx, cy, posText, NEEDLE);
+      cx += textWidth(posText) + gap;
+    }
     drawText(this.ctx, cx, cy, lapText, PANEL_FG);
     cx += textWidth(lapText) + gap;
     drawText(this.ctx, cx, cy, timeText, PANEL_FG);
