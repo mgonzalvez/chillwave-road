@@ -55,7 +55,7 @@ export const COURSES: readonly CourseDef[] = [
     ],
     maxCurve: 4,
     hillAmps: [320, 140, 50],
-    shiftScale: 40,
+    shiftScale: 10,
     seed: 101,
   },
   {
@@ -70,7 +70,7 @@ export const COURSES: readonly CourseDef[] = [
     ],
     maxCurve: 12,
     hillAmps: [560, 240, 90],
-    shiftScale: 6,
+    shiftScale: 3,
     seed: 202,
   },
   {
@@ -83,7 +83,7 @@ export const COURSES: readonly CourseDef[] = [
     ],
     maxCurve: 6,
     hillAmps: [420, 180, 60],
-    shiftScale: 10,
+    shiftScale: 6,
     seed: 303,
   },
   {
@@ -97,7 +97,7 @@ export const COURSES: readonly CourseDef[] = [
     ],
     maxCurve: 7,
     hillAmps: [120, 60, 20],
-    shiftScale: 24,
+    shiftScale: 5,
     seed: 404,
   },
 ];

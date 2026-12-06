@@ -1,6 +1,6 @@
 # Chillwave Road — Current Status
 
-Last updated: after the Phase 10 race-furniture + HUD pass.
+Last updated: after the Phase 11 pass (rivals, courses, weather, gauges).
 
 ## What this is
 
@@ -33,23 +33,26 @@ nearest-neighbour. Two modes:
 | restyle | `60f6a5c` | Rear-view sprite anatomy for every class + night variants; traffic presence (spread seeds, far-ahead recycle, LOD clamp, fleet 12) |
 | bump | `8236783`, `0c34927` | Contact resolution (rear clamp, side scrapes), traffic phantom-leader, arcade world speed = player, width parity (`halfW`), lane-realistic sizes |
 | hardening | `cc2d7f1` | Depth-ordered player draw, in-flight lane-change abort, wider autopilot abort window, faster side push-out, overlap-audit script |
-| Phase 10 | this commit | Start/finish: checkered band + FINISH gantry at the seam; laps: pure tracker, lap counter + persisted best lap; HUD: speedometer, tachometer (fake gearbox), top-down route map, lap strip — all arcade-only, 10 Hz offscreen rebuild; settings: three HUD toggles (hidden outside arcade), `?mode=`/`?paused=1` QA hooks, records storage; paused-shot capture harness with frozen-sim self-check |
+| Phase 10 | `61556ac` | Start/finish: checkered band + FINISH gantry at the seam; laps: pure tracker, lap counter + persisted best lap; HUD: speedometer, tachometer (fake gearbox), top-down route map, lap strip — all arcade-only, 10 Hz offscreen rebuild; settings: three HUD toggles (hidden outside arcade), `?mode=`/`?paused=1` QA hooks, records storage; paused-shot capture harness with frozen-sim self-check |
+
+| Phase 11 | `1cf6264`…HEAD | Collision hardening (hard pairwise resolution, no ghosting); courses (4 named designed circuits replace road profiles; map = designed loop); rivals + position counter + name tags (fix: leader-match deadlock from camZ-relative sampling); authentic pre-rendered dial faces; weather fog/rain; night headlight pools; v3 acceptance doc |
 
 ## Gates (current)
 
-- `npx vitest run` — **180 tests**
-- `node scripts/smoke.mjs` — 32 browser checks, all PASS
+- `npx vitest run` — **198 tests**
+- `node scripts/smoke.mjs` — 38 browser checks, all PASS
 - `node scripts/endurance.mjs --minutes 1` — 0.0 MB heap growth, 60 fps
 - `node scripts/verify-deploy.mjs` — root + Pages subpath OK, no external URLs
 - `node scripts/overlap-audit.mjs` — 60 s autopilot + 60 s manual with steer
   taps: worst sustained sprite overlap 0 (transient scrape clips ≤0.3 during
   deliberate side contact, cleared by the push-out)
-- **Screensaver identity (Phase 10 gate)** — paused captures (`paused=1`,
-  frozen-sim self-checked) at fixed clock + distance are byte-identical to
-  the pre-Phase-10 build, day and night. Capture protocol:
-  `node scripts/paused-shot.mjs --query … --out …` on both sides of the
-  stash boundary. Space-key pausing is NOT a valid baseline (the sim runs
-  for the ~1 s before the keypress).
+- **Screensaver identity** — arcade furniture (finish band, gantry, HUD,
+  rivals, chase cam) leaves zero trace in screensaver mode (smoke asserts
+  `__cwrHud.drawn === false`). The pre-Phase-11 pixel baseline is superseded
+  by the course refactor (default road shape differs by design); weather
+  defaults to `clear`, so default pixels still match the pre-weather build.
+  Capture protocol: `node scripts/paused-shot.mjs --query … --out …`
+  (self-checks the sim is frozen; Space-key baselines are invalid).
 
 ## Collision model (summary)
 
@@ -99,8 +102,9 @@ gate above):
 ## QA hooks
 
 URL: `?debug=1`, `?dist=N`, `?time=HH:MM`, `?clock=simulated|fixed|system`,
-`?daylen=N`, `?mode=arcade|screensaver`, `?paused=1` (freeze sim from frame
-one; the only valid identity-gate baseline), Space to pause interactively.
+`?daylen=N`, `?mode=arcade|screensaver`, `?course=<id>`, `?weather=clear|fog|rain`,
+`?paused=1` (freeze sim from frame one; the only valid identity-gate
+baseline), Space to pause interactively.
 Window: `__cwrVehicles` (per-frame vehicle screen rects), `__cwrContacts`
 (rear/side/count/lateral/speed/nearest rel+lat), `__cwrPlayerRect`,
 `__cwrLaps` (live lap tracker), `__cwrHud` (drawn/kph/lap).
@@ -137,5 +141,11 @@ Scripts: `smoke`, `endurance`, `shiftcheck`, `verify-deploy`,
 
 ## Open phases
 
-- **Phase 11** — 3–5 named rivals + position counter, then backlog picks
-  (headlights first), v3 acceptance doc + QA harness extension.
+None committed. Phase 12 candidates (in rough order of value):
+
+- renderer.ts split (backlog #1) — Phase 11 touched it twice; the touch is
+  overdue, not avoided.
+- Audio (spec §2.4), photo mode, car/plate customisation, PWA manifest.
+- Autopilot "race" behaviour (backlog #8): rivals now exist; overtake
+  attacks / per-curve speed selection still ahead.
+- Per-class contact bands (backlog #5) now trivial with VEHICLE_WORLD_L.

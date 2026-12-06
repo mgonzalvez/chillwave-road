@@ -146,6 +146,22 @@ Runtime diagnostics: `window.__cwrVehicles` (vehicle screen rects),
 Screensaver mode is byte-identical to the pre-Phase-9 build — verified by
 stashing the change and diffing a paused capture across the boundary.
 
+### Courses, rivals, weather, gauges (v3 Phase 11)
+
+| Race: POS counter + rival name tags | Hairpin Hollow on the map |
+|---|---|
+| ![race](docs/p11-race.png) | ![course](docs/p11-course-hairpin.png) |
+
+| Dashboard gauges | Fog |
+|---|---|
+| ![gauges](docs/p11-gauges.png) | ![fog](docs/p11-fog.png) |
+
+Four named circuits (Sunset Sprint, Hairpin Hollow, Canyon Carousel, Neon
+Grid) replace the old road profiles: each is a designed top-down loop that
+drives both the 3D bends and the map. Four named rivals race you (POS n/m,
+name tags, never recycled), the gauges are pre-rendered SNES-style dial
+faces, and weather adds fog and rain (default clear).
+
 ### Race furniture + HUD (v3 Phase 10)
 
 | Start/finish gantry (day) | The same seam at night |

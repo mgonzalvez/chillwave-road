@@ -603,6 +603,31 @@ export class Renderer {
     ctx.drawImage(this.gantry, sx, sy, screenW, screenH);
   }
 
+  /**
+   * Headlight pool (night): a widening warm glow projected on the road
+   * AHEAD of a vehicle (up-screen = farther depth). Painted before the
+   * vehicle sprite inside the far→near pass, so nearer segments still
+   * occlude it and the car sits on top of its own light.
+   */
+  private paintHeadlightPool(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    sy: number,
+    screenW: number,
+    h: number,
+    darkness: number,
+  ): void {
+    ctx.fillStyle = '#ffd27a';
+    for (let i = 0; i < 3; i++) {
+      const w = Math.max(2, Math.round(screenW * (0.7 + i * 0.55)));
+      const y = Math.round(sy - (i + 1) * h * 0.32);
+      const hh = Math.max(1, Math.round(h * 0.34));
+      ctx.globalAlpha = darkness * 0.11 * (1 - i * 0.22);
+      ctx.fillRect(Math.round(cx - w / 2), y - hh, w, hh);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   /** Draw the player car (arcade mode): chase view, lean frames, brakes. */
   private drawPlayer(
     ctx: CanvasRenderingContext2D,
@@ -640,6 +665,9 @@ export class Renderer {
     this.playerRect.w = screenW;
     this.playerRect.h = screenH;
 
+    if (darkness > 0.15) {
+      this.paintHeadlightPool(ctx, sx + screenW / 2, sy, screenW, screenH, darkness);
+    }
     const shadowH = Math.max(1, Math.round(screenH * 0.08));
     ctx.globalAlpha = 0.28;
     ctx.fillStyle = '#000000';
@@ -762,6 +790,11 @@ export class Renderer {
       const h = Math.max(1, Math.round(drawH));
       const sx = Math.round(cx - screenW / 2);
       const sy = Math.round(y - h);
+
+      // Headlight pool at night (ahead of the car, on the road).
+      if (darkness > 0.15) {
+        this.paintHeadlightPool(ctx, sx + screenW / 2, sy, screenW, h, darkness);
+      }
 
       // Ground shadow first, so the vehicle sits on the road.
       const shadowH = Math.max(1, Math.round(drawH * 0.08));

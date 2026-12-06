@@ -344,6 +344,29 @@ try {
   const storedCourse = await readStored();
   check('course choice persists to storage', storedCourse?.course === 'neon-grid', JSON.stringify(storedCourse?.course));
 
+  // ---- Phase 11: weather content checks (differential vs clear) ---------
+  const skyRegion = async (url) => {
+    await page.goto(url, { waitUntil: 'load' });
+    await page.waitForTimeout(500);
+    return page.evaluate(() => {
+      const ctx = document.querySelector('#screen').getContext('2d');
+      return Array.from(ctx.getImageData(0, 88, 384, 44).data);
+    });
+  };
+  // Fixed baseline: screensaver + paused so persisted arcade mode /
+  // sim motion can never leak into the comparison.
+  const clearPx = await skyRegion(`http://127.0.0.1:${PORT}/?mode=screensaver&paused=1&clock=fixed&time=12:00&dist=60000`);
+  const rainPx = await skyRegion(`http://127.0.0.1:${PORT}/?mode=screensaver&paused=1&clock=fixed&time=12:00&dist=60000&weather=rain`);
+  const fogPx = await skyRegion(`http://127.0.0.1:${PORT}/?mode=screensaver&paused=1&clock=fixed&time=12:00&dist=60000&weather=fog`);
+  let rainDiff = 0;
+  let fogDiff = 0;
+  for (let i = 0; i < clearPx.length; i += 4) {
+    if (Math.abs(clearPx[i] - rainPx[i]) > 10 || Math.abs(clearPx[i + 1] - rainPx[i + 1]) > 10) rainDiff++;
+    if (Math.abs(clearPx[i] - fogPx[i]) > 10 || Math.abs(clearPx[i + 2] - fogPx[i + 2]) > 10) fogDiff++;
+  }
+  check('weather: rain streaks change the frame', rainDiff > 50, `px=${rainDiff}`);
+  check('weather: fog changes the horizon', fogDiff > 2000, `px=${fogDiff}`);
+
   check('no page errors', errors.length === 0, errors.join('; '));
 
   await browser.close();

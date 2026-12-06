@@ -156,9 +156,16 @@ value change (throttled ~10 Hz).
   green; screensaver byte-identical to the pre-Phase-10 build, paused captures
   day + night. Lesson recorded: a Space-key pause leaves a timing-dependent
   head start and broke an earlier baseline — identity gates must use `paused=1`.
-- **Phase 11 — Rivals + extras backlog**: rival racers + position counter
-  (decision: in scope), then §2 picks as agreed; v3 acceptance doc + QA
-  harness extension.
+- **Phase 11 — Rivals + extras ✅ DONE (2026-12-05)**: 4 named rivals
+  (VOLT/NOVA/RUST/EKO, signature cars + paces) on a staggered grid with a
+  monotonic race total and POS n/m counter; rivals are never recycled and
+  share the hardened collision pass. Fixed the leader-match deadlock
+  (autopilot sampled leaders from camZ instead of the player's nose, so a
+  car between camera and nose spiraled both speeds to zero). Also shipped
+  in this pass: courses (4 named designed circuits replacing road profiles,
+  map = designed loop), authentic pre-rendered dial faces, weather
+  (fog/rain), night headlight pools, v3 acceptance doc. 198 tests; smoke
+  38/38; endurance/shiftcheck/deploy/overlap-audit green.
 
 Tests per phase: physics determinism/stability, traffic determinism + lane
 arbitration, sprite bounds, font glyph coverage, map polyline closure, HUD

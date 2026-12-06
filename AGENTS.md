@@ -18,7 +18,7 @@ Acceptance mapping: `docs/ACCEPTANCE.md`.
 npm run dev                      # http://localhost:5173
 npm run build                    # tsc --noEmit + vite build → dist/
 npm run test                     # vitest
-node scripts/smoke.mjs           # 32 browser checks (needs a build)
+node scripts/smoke.mjs           # 38 browser checks (needs a build)
 node scripts/endurance.mjs --minutes 3
 node scripts/verify-deploy.mjs   # root + subpath + no external URLs
 node scripts/shiftcheck.mjs      # parallax bounds/seam
@@ -27,7 +27,8 @@ node scripts/paused-shot.mjs --query "clock=fixed&time=12:00&dist=100000" --out 
 ```
 
 QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`,
-`?mode=arcade|screensaver`, `?paused=1`.
+`?mode=arcade|screensaver`, `?course=<id>`, `?weather=clear|fog|rain`,
+`?paused=1`.
 
 ## Architecture invariants (do not break)
 
@@ -100,7 +101,20 @@ QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`,
    ~1 s first and produces a timing-dependent, invalid baseline.
 14. **HUD budget**: the cluster lives on one offscreen canvas rebuilt at
    ~10 Hz (or when dirty) and blitted once per frame; HUD state objects are
-   reused scratch (no per-frame allocation).
+   reused scratch (no per-frame allocation). Dial faces (bezel/ticks/
+   numerals/redline) are pre-rendered once; only needles + digits repaint.
+15. **Fleet unification**: ambient traffic and rivals live in one array
+   (`renderer.fleet`) so the hard collision pass and phantom-leader logic
+   apply to rivals unchanged; screensaver fleet is ambient-only. Rivals are
+   never recycled (teleporting a racer lies about the race).
+16. **Leaders are nose-relative**: autopilot "traffic ahead" samples from
+   `camZ + PLAYER_Z`, never `camZ`. A car between camera and nose matched by
+   the player while matching the player back spirals both speeds to zero
+   (observed 4 kph crawl at race start; smoke gates the regression).
+17. **Courses own the geometry**: routes come from designed top-down loops
+   (`world/courses.ts`); curvature is derived (clipped + adaptive smoothing)
+   and the map IS the loop. There is no RNG curvature walk anymore; the
+   pre-Phase-11 pixel baseline is superseded.
 
 ## Verification protocol (learned the hard way — Phase 7 sprite wipe)
 
