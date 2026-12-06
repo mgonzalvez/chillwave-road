@@ -28,9 +28,9 @@ node scripts/paused-shot.mjs --query "clock=fixed&time=12:00&dist=100000" --out 
 
 QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`,
 `?mode=arcade|screensaver`, `?course=<id>`, `?weather=clear|fog|rain`,
-`?rot=off|auto`, `?paused=1`. Arcade nitro: hold `N`/`Shift` or the
-`#nitro-btn` bottle (arcade only; the screensaver has no bottle and its
-pixels carry zero trace of it).
+`?rot=off|auto`, `?theme=chillwave|cyberpunk|retro`, `?paused=1`. Arcade
+nitro: hold `N`/`Shift` or the `#nitro-btn` bottle (arcade only; the
+screensaver has no bottle and its pixels carry zero trace of it).
 
 ## Architecture invariants (do not break)
 

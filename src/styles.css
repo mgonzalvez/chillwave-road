@@ -89,7 +89,7 @@ body.ui-visible #settings-panel {
 }
 
 #settings-panel .check input {
-  accent-color: #9fd0a8;
+  accent-color: var(--ui-accent, #9fd0a8);
 }
 
 #settings-panel .buttons {
@@ -127,7 +127,7 @@ body.ui-visible #settings-panel {
 #settings-panel button:focus-visible,
 #settings-panel select:focus-visible,
 #settings-panel input:focus-visible {
-  outline: 2px solid #9fd0a8;
+  outline: 2px solid var(--ui-accent, #9fd0a8);
   outline-offset: 2px;
 }
 
@@ -156,7 +156,7 @@ body.crt::after {
 #settings-panel input[type='range'] {
   grid-column: 1 / -1;
   width: 100%;
-  accent-color: #9fd0a8;
+  accent-color: var(--ui-accent, #9fd0a8);
 }
 
 #settings-panel button {
@@ -230,4 +230,15 @@ body.photo #debug-overlay {
 /* Photo mode: clean frame — the bottle goes with the rest of the UI. */
 body.photo #nitro-btn {
   display: none !important;
+}
+
+/* Theme UI accents (canvas palettes live in render/themes.ts). */
+body {
+  --ui-accent: #9fd0a8;
+}
+body[data-theme='cyberpunk'] {
+  --ui-accent: #ff3fa8;
+}
+body[data-theme='retro'] {
+  --ui-accent: #ffb03c;
 }

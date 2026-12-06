@@ -1,6 +1,7 @@
 # SPEC — Color themes (chillwave / cyberpunk / neon / retro / …)
 
-Status: **spec only — not implemented.** Written against HEAD after Phase 13.
+Status: **T1 + T2 implemented** (owner decisions applied, see §7 answers
+below). T3 (neon + polish) remains. Written against HEAD after Phase 13.
 Owner decision needed on the open questions in §7 before T1 starts.
 
 ## 1. Goal
@@ -156,20 +157,17 @@ Explicitly unchanged: vehicle sprite colours, roadside sprite shapes/colours
 - Endurance/overlap-audit are theme-agnostic (no geometry change) but run
   once with a non-default theme in T2 to prove the switch path live.
 
-## 7. Open questions (owner decisions before T1)
+## 7. Owner decisions (answered)
 
-1. **Roster size for v1:** chillwave + cyberpunk + neon + retro (four), or
-   ship chillwave + cyberpunk + retro and hold neon? (Neon is the most
-   artwork-heavy: near-black facades need the lit-window pass re-tuned.)
-2. **Persist rotated/theme choice across sessions?** Recommendation: yes —
-   themes are an explicit user pick (unlike track rotation, which stays
-   session-local).
-3. **HUD accent in v1?** Cheap (one constructor arg) but touches the arcade
-   dial faces' pre-render (numerals are baked into the dial face canvases —
-   accent there means re-baking per theme, ~fine at 10 Hz-free construction
-   time but doubles dial-face memory per theme switch; cache by theme id).
-4. **Name check:** "Chillwave" stays the default id even though the project
-   is named Chillwave Road — confirms theme = project identity at default.
+1. **Roster:** T2 ships chillwave + cyberpunk + retro; neon held for T3
+   (art-heavy: near-black facades need the lit-window pass re-tuned).
+2. **Persistence:** yes — theme is part of Settings (sanitized, panel
+   select, `?theme=` hook).
+3. **HUD accent in v1:** yes — and no dial-face cache is needed: the baked
+   dial faces carry no accent (only live-painted labels use it), so theme
+   switches never re-bake.
+4. **Default id:** `chillwave`, moved verbatim; the identity gate depends
+   on it (four baselines byte-identical after the `paletteAt` refactor).
 
 ## 8. Phasing
 

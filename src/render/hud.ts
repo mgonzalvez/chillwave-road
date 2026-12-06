@@ -100,13 +100,16 @@ export class Hud {
   private showSpeedo = true;
   private showTacho = true;
   private showMap = true;
+  /** Live-text accent (theme tint); dial faces carry no accent. */
+  private accent = PANEL_ACCENT;
   private acc = REBUILD_INTERVAL; // first update redraws immediately
   private dirty = true;
   private state: HudState | null = null;
 
-  constructor(width: number, height: number, map: CourseRoute['map'] | null) {
+  constructor(width: number, height: number, map: CourseRoute['map'] | null, accent?: string) {
     this.width = width;
     this.height = height;
+    if (accent) this.accent = accent;
     this.map = map;
     this.canvas = document.createElement('canvas');
     this.canvas.width = width;
@@ -123,6 +126,13 @@ export class Hud {
 
   setMap(map: CourseRoute['map'] | null): void {
     this.map = map;
+    this.markDirty();
+  }
+
+  /** Theme switch: retint live HUD text. */
+  setAccent(accent: string): void {
+    if (this.accent === accent) return;
+    this.accent = accent;
     this.markDirty();
   }
 
@@ -202,7 +212,7 @@ export class Hud {
     const x = Math.round((this.width - w) / 2);
     const y = 5;
     this.panel(x, y, w, h);
-    drawText(ctx, x + 7, y + 4, text, PANEL_ACCENT);
+    drawText(ctx, x + 7, y + 4, text, this.accent);
   }
 
   /** Panel helper: translucent dark plate with a 1px light border. */
@@ -254,7 +264,7 @@ export class Hud {
     this.needle(cx, cy, needleAngle(Math.min(1, s.kph / HUD_CFG.maxKph)), 17, NEEDLE);
     // Digital window: speed + unit.
     const label = `${Math.round(s.kph)} KM/H`;
-    drawText(ctx, Math.round(cx - textWidth(label) / 2), y + 48, label, PANEL_ACCENT);
+    drawText(ctx, Math.round(cx - textWidth(label) / 2), y + 48, label, this.accent);
   }
 
   private paintTacho(s: HudState): void {
@@ -267,7 +277,7 @@ export class Hud {
     const cy = y + 27;
     this.needle(cx, cy, needleAngle(s.rpm), 17, NEEDLE);
     const gear = `GEAR ${s.gear}`;
-    drawText(ctx, Math.round(cx - textWidth(gear) / 2), y + 48, gear, PANEL_ACCENT);
+    drawText(ctx, Math.round(cx - textWidth(gear) / 2), y + 48, gear, this.accent);
   }
 
   private paintMapPanel(s: HudState): void {
@@ -334,7 +344,7 @@ export class Hud {
     ctx.fillRect(dotX - 1, dotY - 1, 3, 3);
     // Course name band under the circuit.
     const name = s.courseName.toUpperCase();
-    drawText(ctx, Math.round(x + (w - textWidth(name)) / 2), y + h - 9, name, PANEL_ACCENT);
+    drawText(ctx, Math.round(x + (w - textWidth(name)) / 2), y + h - 9, name, this.accent);
   }
 
   private paintLapStrip(s: HudState): void {

@@ -1,6 +1,6 @@
 # Chillwave Road — Current Status
 
-Last updated: after the arcade nitro pass (bottle, boost, rear flames).
+Last updated: after the color-theme pass (T1 plumbing + T2 cyberpunk/retro).
 
 ## What this is
 
@@ -40,15 +40,16 @@ nearest-neighbour. Two modes:
 | Phase 13.1 | `af22e1f` | Dashboard truth: grid + position counter share the nose reference (`racePosition(travelDistance + PLAYER_Z)`, `gridRivals` staggers behind the nose — HUD read 5/5 at lights-out with the field visibly behind, and order flipped ~1500 units late); course switch re-anchors laps (live `routeLength` via pure `reanchorTracker`) and re-forms the grid; pending re-anchor runs before the sim step so no step ever sees the stale route length |
 | Phase 13.2 | `ea8a71f` | Engine sound pass: the single bright saw read as a mosquito. Now 42–146 Hz fundamental (`42 + r*78 + v*26`) + square sub at half frequency (0.6×) + 8-cent detuned saw chorus (0.45×) through a dark 160–580 Hz lowpass; 26 Hz LFO lope (25% of envelope, fades with the gate); master 0.022–0.038 with slow attack (0.25 s) / release (0.12 s). Pure mappings (`engineFrequency`, `engineFilterCutoff`, `engineLevel`); graph lifecycle tested against a stubbed AudioContext. Subjective listen check pending: rumble, not whistle |
 | Phase 13.3 | `c2d5e80` | Track rotation: `trackRotation: off\|auto` setting (default auto, panel select, `?rot=` hook); arcade advances the course on each lap seam, screensaver every 2 simulated days (`SimPeriodTimer`, `nextCourseId` — pure, tested). Rotation is session-local: an offset over the user's chosen course, never rewriting it or its persisted value. `advanceCourse()` rebuilds the world + HUD map, re-anchors laps on the new loop, and toasts `NOW ENTERING <NAME>` in arcade only. Crucially it does NOT re-grid rivals (invariant 15: teleporting a mid-race racer lies and drops them on the player); only mode switch / manual course change / QA jumps re-grid. `?course=` still overrides. Smoke gates the seam advance; audit manual segment pins `rot=off` (see known limitation) |
-| Nitro | this commit | Arcade nitro bottle: hold `N`/`Shift` or the DOM bottle button; pure `sim/nitro.ts` (drain 2.6 s/full, refill 8 s, min-charge gate 0.12, release cuts same frame, empty cuts out mid-boost, held-through-empty never auto-fires). Boost = cruise ×1.3 (autopilot target and manual top). Rear-view pixel flames: twin exhaust jets (white core / amber / red tip, two-sine flicker on sim time so paused frames stay reproducible), flame ramps in/out on render dt. HUD bottle gauge (segmented bar, cyan while boosting); DOM bottle with charge fill + boost glow, hidden and cleared outside arcade. QA `__cwrNitro`; smoke: fire/drain, relative out-acceleration, refill, button visibility both modes. Screensaver identity byte-identical (no canvas trace) |
+| Nitro | `51b4221` | Arcade nitro bottle: hold `N`/`Shift` or the DOM bottle button; pure `sim/nitro.ts` (drain 2.6 s/full, refill 8 s, min-charge gate 0.12, release cuts same frame, empty cuts out mid-boost, held-through-empty never auto-fires). Boost = cruise ×1.3 (autopilot target and manual top). Rear-view pixel flames: twin exhaust jets (white core / amber / red tip, two-sine flicker on sim time so paused frames stay reproducible), flame ramps in/out on render dt. HUD bottle gauge (segmented bar, cyan while boosting); DOM bottle with charge fill + boost glow, hidden and cleared outside arcade. QA `__cwrNitro`; smoke: fire/drain, relative out-acceleration, refill, button visibility both modes. Screensaver identity byte-identical (no canvas trace) |
+| Themes T1+T2 | this commit | Color themes per `docs/SPEC_THEMES.md` (owner decisions: roster chillwave+cyberpunk+retro with neon held for T3, theme persists, HUD accent in v1, default id chillwave). `render/themes.ts` owns keyframe sets (chillwave moved verbatim = identity reference); `paletteAt(minutes, keyframes?)` defaults to chillwave → refactor is behaviour-preserving (four baselines byte-identical). Setting + panel select + `?theme=` hook + `body[data-theme]` UI accent; HUD accent tints live text only (dial faces bake no accent → no cache needed). Cyberpunk: perpetual late-night (overcast noon, haze all day, magenta markings, light-polluted stars). Retro: warm 8-bit wash (cream skies, sage ground, mustard centre line). Gallery reviewed (`shots/themes/`); smoke differentials per theme |
 
 ## Gates (current)
 
-- `npx vitest run` — **231 tests**
-- `node scripts/smoke.mjs` — 56 browser checks, all PASS (incl. `POS 1/5` at
+- `npx vitest run` — **236 tests**
+- `node scripts/smoke.mjs` — 60 browser checks, all PASS (incl. `POS 1/5` at
   the grid — paused capture, the only deterministic moment — the rotation
-  seam gate, and the nitro gates: fire/drain, relative out-acceleration,
-  refill, bottle visibility per mode)
+  seam gate, the nitro gates, and per-theme frame differentials +
+  persistence + `body[data-theme]`)
 - `node scripts/endurance.mjs --minutes 1` — 0.0 MB heap growth, 60 fps
 - `node scripts/verify-deploy.mjs` — root + Pages subpath OK, no external URLs
 - `node scripts/overlap-audit.mjs` — 60 s autopilot (rotation ON) + 60 s
@@ -116,7 +117,7 @@ gate above):
 
 URL: `?debug=1`, `?dist=N`, `?time=HH:MM`, `?clock=simulated|fixed|system`,
 `?daylen=N`, `?mode=arcade|screensaver`, `?course=<id>`, `?weather=clear|fog|rain`,
-`?rot=off|auto`,
+`?rot=off|auto`, `?theme=chillwave|cyberpunk|retro`,
 `?paused=1` (freeze sim from frame one; the only valid identity-gate
 baseline), Space to pause interactively.
 Window: `__cwrVehicles` (per-frame vehicle screen rects), `__cwrContacts`
@@ -169,9 +170,9 @@ gates (identity captures byte-identical, smoke/audit/endurance green):
 
 Phase 13 in flight (`docs/PLAN_PHASE13.md`): items 1–3 landed (dashboard
 truth, engine sound, track rotation), plus the owner-requested arcade
-nitro. Color themes are spec'd only (`docs/SPEC_THEMES.md`), awaiting owner
-answers to its §7 questions. After those, feature-complete against PLAN_V3
-plus the review backlog except the two deliberate deferrals above.
+nitro. Color themes T1+T2 landed (chillwave/cyberpunk/retro); **T3 (neon
+theme + polish) is the remaining theme work**, then the two deliberate
+deferrals above close out PLAN_V3.
 
 ## Known limitation — platoons around a lane-riding player (arcade)
 

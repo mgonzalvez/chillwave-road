@@ -413,6 +413,32 @@ try {
   check('weather: rain streaks change the frame', rainDiff > 50, `px=${rainDiff}`);
   check('weather: fog changes the horizon', fogDiff > 2000, `px=${fogDiff}`);
 
+  // ---- Themes: differential vs default + persistence + body tag ----
+  const cyberPx = await skyRegion(`http://127.0.0.1:${PORT}/?mode=screensaver&paused=1&clock=fixed&time=12:00&dist=60000&theme=cyberpunk`);
+  const retroPx = await skyRegion(`http://127.0.0.1:${PORT}/?mode=screensaver&paused=1&clock=fixed&time=12:00&dist=60000&theme=retro`);
+  let cyberDiff = 0;
+  let retroDiff = 0;
+  for (let i = 0; i < clearPx.length; i += 4) {
+    if (Math.abs(cyberPx[i] - clearPx[i]) > 8) cyberDiff++;
+    if (Math.abs(retroPx[i] - clearPx[i]) > 8) retroDiff++;
+  }
+  check('theme: cyberpunk changes the frame', cyberDiff > 5000, `px=${cyberDiff}`);
+  check('theme: retro changes the frame', retroDiff > 5000, `px=${retroDiff}`);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('s');
+  await page.waitForTimeout(300);
+  await page.selectOption('#settings-panel select[aria-label="Color theme"]', 'retro');
+  await page.waitForTimeout(200);
+  const storedTheme = await readStored();
+  check('theme choice persists to storage', storedTheme?.theme === 'retro', JSON.stringify(storedTheme?.theme));
+  const bodyTheme = await page.evaluate(() => document.body.dataset.theme);
+  check('theme sets body[data-theme]', bodyTheme === 'retro', String(bodyTheme));
+  await page.selectOption('#settings-panel select[aria-label="Color theme"]', 'chillwave');
+  // selectOption leaves focus on the select and the 's' guard ignores it —
+  // blur first so the panel actually closes before the a11y section runs.
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('s');
+
   // ---- a11y: canvas label + panel focus management ----
   const canvasLabel = await page.getAttribute('#screen', 'aria-label');
   check('a11y: canvas has a descriptive label', !!canvasLabel && canvasLabel.length > 20);

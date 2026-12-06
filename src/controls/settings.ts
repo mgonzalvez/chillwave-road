@@ -7,6 +7,7 @@
 
 import { DAY_LENGTHS, type Settings } from '../settings';
 import { COURSES } from '../world/courses';
+import { THEMES } from '../render/themes';
 import { formatClock } from '../sim/clock';
 
 export interface SettingsCallbacks {
@@ -142,6 +143,21 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
   rotation.addEventListener('change', () => {
     interact();
     cb.onChange({ trackRotation: rotation.value as Settings['trackRotation'] });
+  });
+
+  // Color theme ---------------------------------------------------------
+  const theme = document.createElement('select');
+  theme.setAttribute('aria-label', 'Color theme');
+  for (const t of THEMES) {
+    const opt = document.createElement('option');
+    opt.value = t.id;
+    opt.textContent = t.name;
+    opt.title = t.tagline;
+    theme.append(opt);
+  }
+  theme.addEventListener('change', () => {
+    interact();
+    cb.onChange({ theme: theme.value as Settings['theme'] });
   });
 
   // Weather -------------------------------------------------------------
@@ -334,6 +350,7 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     scrubRow,
     row('Course', profile),
     row('Track rotation', rotation),
+    row('Color theme', theme),
     row('Detail', detail),
     row('Target fps', fps),
     row('Traffic', density),
@@ -361,6 +378,7 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     scrubReadout.textContent = formatClock(s.timeMinutes);
     profile.value = s.course;
     rotation.value = s.trackRotation;
+    theme.value = s.theme;
     weather.value = s.weather;
     detail.value = s.detail;
     fps.value = String(s.targetFps);

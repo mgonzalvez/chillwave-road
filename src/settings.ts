@@ -7,6 +7,7 @@ import type { ClockMode } from './sim/clock';
 import type { DetailLevel } from './config';
 import { COURSE_IDS, type CourseId } from './world/courses';
 import type { TrackRotation } from './world/trackRotation';
+import { THEME_IDS, type ThemeId } from './render/themes';
 
 export interface Settings {
   speedMultiplier: number;
@@ -39,6 +40,8 @@ export interface Settings {
    *  screensaver: every 2 simulated days); session-local, the selected
    *  course is never rewritten. */
   trackRotation: TrackRotation;
+  /** Color theme (keyframe set + HUD accent). Default = chillwave. */
+  theme: ThemeId;
   /** User opt-in to full animation when the OS prefers reduced motion. */
   motionAllowed: boolean;
 }
@@ -66,6 +69,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hudTacho: true,
   hudMap: true,
   trackRotation: 'auto',
+  theme: 'chillwave',
   motionAllowed: false,
 };
 
@@ -116,6 +120,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     hudTacho: bool('hudTacho', d.hudTacho),
     hudMap: bool('hudMap', d.hudMap),
     trackRotation: enumOf('trackRotation', ['off', 'auto'] as const, d.trackRotation),
+    theme: enumOf('theme', THEME_IDS as readonly ThemeId[], d.theme),
     motionAllowed: bool('motionAllowed', d.motionAllowed),
   };
 }

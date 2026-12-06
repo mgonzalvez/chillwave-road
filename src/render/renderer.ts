@@ -18,6 +18,7 @@ import { createRng } from '../world/seededRandom';
 import { createFeatures, type RoadsideFeature } from '../world/features';
 import { elevationAt, scenePosition, segmentIndexAt, type Route } from '../world/route';
 import { mixColors, paletteAt, skylinePaletteKey, type Palette } from './palette';
+import { themeById, type ThemeDef } from './themes';
 import { computeFrames, paintSegmentRows, resetMarkingChain, type SegmentFrame } from './road';
 import {
   bucketFleet,
@@ -110,6 +111,8 @@ export class Renderer {
   private drawDistance!: number;
   private hazeOn!: boolean;
   private settings: Settings;
+  /** Active color theme (keyframes + HUD accent). */
+  private theme!: ThemeDef;
   private showStars = true;
   private showClouds = true;
   private showCityLights = true;
@@ -192,6 +195,7 @@ export class Renderer {
 
   constructor(settings: Settings) {
     this.settings = settings;
+    this.theme = themeById(settings.theme);
     this.sprites = createSprites();
     this.params = createProjectionParams(DEFAULTS.logicalWidth, DEFAULTS.logicalHeight, {
       fieldOfView: PROJECTION.fieldOfView,
@@ -200,7 +204,7 @@ export class Renderer {
       horizonFraction: PROJECTION.horizonFraction,
     });
     this.initWorld();
-    this.skyline = this.buildSkylineFor(paletteAt(720));
+    this.skyline = this.buildSkylineFor(paletteAt(720, this.theme.keyframes));
     this.vehicleSprites = buildVehicleSprites();
     // Paint contexts reused per frame (no per-frame object allocation).
     this.trafficPaint = {
@@ -226,7 +230,7 @@ export class Renderer {
       flame: 0,
       flameT: 0,
     };
-    this.hud = new Hud(this.params.width, this.params.height, this.courseRoute.map);
+    this.hud = new Hud(this.params.width, this.params.height, this.courseRoute.map, this.theme.accent);
     const records = loadRecords();
     this.bestLapSaved = records.bestLapSeconds ?? Number.POSITIVE_INFINITY;
     this.lapTracker = createLapTracker(this.route.length, 0, records.bestLapSeconds);
@@ -331,6 +335,13 @@ export class Renderer {
     if (s.trackRotation !== prev.trackRotation) {
       this.rotationTimer.reset();
       this.lastClockMinutes = null;
+    }
+    if (s.theme !== prev.theme) {
+      // The quantised skyline key changes with the palette, so silhouettes
+      // and the fog ladder rebuild on the next frame by themselves.
+      this.theme = themeById(s.theme);
+      this.hud?.setAccent(this.theme.accent);
+      this.hud?.markDirty();
     }
     if (s.trafficDensity !== prev.trafficDensity) {
       this.traffic = this.allTraffic.slice(0, s.trafficDensity);
@@ -531,7 +542,7 @@ export class Renderer {
 
   render(ctx: CanvasRenderingContext2D, travelDistance: number, minutes: number, dt: number): void {
     const { width, height, horizonY } = this.params;
-    const palette = paletteAt(minutes);
+    const palette = paletteAt(minutes, this.theme.keyframes);
     const camZ = scenePosition(travelDistance, this.route);
     const arcade = this.settings.mode === 'arcade';
     // Track rotation triggers (Phase 13.3): arcade fires on the lap

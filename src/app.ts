@@ -21,6 +21,7 @@ import { Renderer } from './render/renderer';
 import { SimClock, formatClock } from './sim/clock';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
 import { COURSE_IDS, type CourseId } from './world/courses';
+import { THEME_IDS } from './render/themes';
 
 const UI_HIDE_MS = 3000;
 
@@ -89,6 +90,11 @@ export class ChillwaveApp {
     // must not have the track advance under them).
     const rot = query.get('rot');
     if (rot === 'off' || rot === 'auto') this.settings.trackRotation = rot;
+    // QA hook: force a color theme (differential smoke + gallery captures).
+    const theme = query.get('theme');
+    if (theme && THEME_IDS.includes(theme)) {
+      this.settings.theme = theme as Settings['theme'];
+    }
 
     this.renderer = new Renderer(this.settings);
     this.clock = new SimClock(
@@ -139,6 +145,7 @@ export class ChillwaveApp {
 document.body.classList.toggle('crt', this.settings.crt);
     this.panel.sync(this.settings, this.paused);
     this.panel.setReducedMotionNote(this.reducedMotion && !this.settings.motionAllowed);
+    document.body.dataset.theme = this.settings.theme;
   }
 
   mount(): void {
@@ -211,6 +218,7 @@ document.body.classList.toggle('crt', this.settings.crt);
     this.renderer.applySettings(this.settings);
     this.panel.sync(this.settings, this.paused);
     this.syncNitroUi();
+    document.body.dataset.theme = this.settings.theme;
     document.body.classList.toggle('crt', this.settings.crt);
   }
 
@@ -232,6 +240,7 @@ document.body.classList.toggle('crt', this.settings.crt);
     this.renderer.applySettings(this.settings);
     this.panel.sync(this.settings, this.paused);
     this.syncNitroUi();
+    document.body.dataset.theme = this.settings.theme;
     document.body.classList.toggle('crt', this.settings.crt);
   }
 
