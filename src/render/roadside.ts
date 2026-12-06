@@ -12,6 +12,7 @@ import type { ProjectionParams } from '../math/projection';
 import type { RoadsideFeature } from '../world/features';
 import type { SegmentFrame } from './road';
 import type { SpriteSet } from './sprites';
+import { fogAlphaFor } from './fog';
 
 /** World heights per sprite kind (trees by size variant). */
 const TREE_WORLD_HEIGHTS = [450, 750, 1100] as const;
@@ -27,6 +28,7 @@ export function paintSegmentSprites(
   f: SegmentFrame,
   lampGlow: number,
   darkness: number,
+  fog?: { color: string } | null,
 ): void {
   if (f.features.length === 0) return;
   const halfW = params.width / 2;
@@ -54,6 +56,19 @@ export function paintSegmentSprites(
       ctx.globalAlpha = darkness;
       blitSprite(ctx, night, sx, sy, screenH);
       ctx.globalAlpha = 1;
+    }
+
+    // Depth fog: distant sprites fade toward the fog colour so they don't
+    // pop out of the fogged road behind them.
+    if (fog) {
+      const fa = fogAlphaFor(f.scaleN);
+      if (fa > 0.05) {
+        const sw = Math.max(1, Math.round(screenH * (day.width / day.height)));
+        ctx.globalAlpha = fa;
+        ctx.fillStyle = fog.color;
+        ctx.fillRect(sx, sy, sw, screenH);
+        ctx.globalAlpha = 1;
+      }
     }
 
     // Night illumination: warm core + soft pixel halo at the lamp head.

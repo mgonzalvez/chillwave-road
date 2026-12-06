@@ -125,6 +125,24 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     cb.onChange({ course: profile.value as Settings['course'] });
   });
 
+  // Weather -------------------------------------------------------------
+  const weather = document.createElement('select');
+  weather.setAttribute('aria-label', 'Weather');
+  for (const [v, t] of [
+    ['clear', 'Clear'],
+    ['fog', 'Fog'],
+    ['rain', 'Rain'],
+  ] as const) {
+    const opt = document.createElement('option');
+    opt.value = v;
+    opt.textContent = t;
+    weather.append(opt);
+  }
+  weather.addEventListener('change', () => {
+    interact();
+    cb.onChange({ weather: weather.value as Settings['weather'] });
+  });
+
   // Detail + fps ------------------------------------------------------
   const detail = document.createElement('select');
   detail.setAttribute('aria-label', 'Visual detail');
@@ -321,6 +339,7 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     scrub.value = String(Math.round(s.timeMinutes / 5) * 5);
     scrubReadout.textContent = formatClock(s.timeMinutes);
     profile.value = s.course;
+    weather.value = s.weather;
     detail.value = s.detail;
     fps.value = String(s.targetFps);
     togglesSync(toggleInputs.stars, s.stars);

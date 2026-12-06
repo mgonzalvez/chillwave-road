@@ -74,6 +74,10 @@ export class ChillwaveApp {
     if (course && COURSE_IDS.includes(course as CourseId)) {
       this.settings.course = course as CourseId;
     }
+    const weather = query.get('weather');
+    if (weather === 'clear' || weather === 'fog' || weather === 'rain') {
+      this.settings.weather = weather;
+    }
 
     this.renderer = new Renderer(this.settings);
     this.clock = new SimClock(

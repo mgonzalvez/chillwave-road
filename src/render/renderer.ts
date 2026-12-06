@@ -10,7 +10,7 @@
  * night lighting follows each phase without per-frame rasterisation cost.
  */
 
-import { DEFAULTS, DETAIL_PRESETS, FEATURES, PROJECTION, ROAD } from '../config';
+import { DEFAULTS, DETAIL_PRESETS, FEATURES, PROJECTION, ROAD, WEATHER } from '../config';
 import { clamp, wrapMod } from '../math/interpolation';
 import type { Settings } from '../settings';
 import { createProjectionParams, type ProjectionParams } from '../math/projection';
@@ -47,6 +47,15 @@ import {
 import { createLapTracker, updateLaps, type LapTracker } from '../sim/laps';
 import { buildCourse, courseById, type CourseRoute } from '../world/courses';
 import { Hud, gearFor, speedToKph, type HudState } from './hud';
+import {
+  buildFogLadder,
+  createRainField,
+  fogAlphaFor,
+  paintRain,
+  updateRainField,
+  type FogLadder,
+  type RainDrop,
+} from './fog';
 import { GANTRY_HEIGHT, GANTRY_WIDTH, buildGantry } from './gantry';
 import { loadRecords, saveRecords } from '../controls/storage';
 import { createRivals, gridRivals, racePosition } from '../world/rivals';
@@ -77,6 +86,9 @@ export class Renderer {
   private readonly sprites: SpriteSet;
   private skyline: SkylineLayers;
   private skylineKey = '';
+  private fogLadder: FogLadder | null = null;
+  private fogKey = '';
+  private rain: RainDrop[] | null = null;
   private skylineShift!: Float64Array;
   private stars!: Star[];
   private clouds!: Cloud[];
@@ -401,6 +413,20 @@ export class Renderer {
       this.skylineKey = key;
       this.skyline = this.buildSkylineFor(palette);
     }
+    // Weather: fog ladder follows the palette; rain field is seeded once.
+    const weather = this.settings.weather;
+    const fogKey = `${key}:${weather}`;
+    if (weather === 'fog' && fogKey !== this.fogKey) {
+      this.fogLadder = buildFogLadder(palette);
+      this.fogKey = fogKey;
+    } else if (weather !== 'fog') {
+      this.fogLadder = null;
+      this.fogKey = fogKey;
+    }
+    if (weather === 'rain' && !this.rain) {
+      this.rain = createRainField(DEFAULTS.worldSeed + 77, WEATHER.drops, this.params.width, this.params.height);
+    }
+    const fog = this.fogLadder;
 
     // Sky gradient over the whole frame: ground bands paint over everything
     // below the farthest projected row, so no unpainted (transparent) rows
@@ -459,6 +485,18 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
 
+    // Fog horizon band: the densest fog sits at the skyline join and
+    // thins downward, selling depth even before the per-row ladder.
+    if (fog) {
+      const band = ctx.createLinearGradient(0, horizonY - 14, 0, horizonY + 30);
+      band.addColorStop(0, fog.color);
+      band.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.globalAlpha = 0.8;
+      ctx.fillStyle = band;
+      ctx.fillRect(0, horizonY - 14, width, 45);
+      ctx.globalAlpha = 1;
+    }
+
     // Road + ground bands (they cover everything below the horizon).
     const n = computeFrames(
       {
@@ -491,16 +529,30 @@ export class Renderer {
     for (let k = n - 1; k >= 0; k--) {
       prevEnd = paintSegmentRows(
         ctx,
-        { route: this.route, params: this.params, palette, camX },
+        { route: this.route, params: this.params, palette, camX, fog },
         frames[k],
         prevEnd,
       );
-      paintSegmentSprites(ctx, this.params, this.sprites, frames[k], lampGlow, palette.lampGlow);
+      paintSegmentSprites(
+        ctx,
+        this.params,
+        this.sprites,
+        frames[k],
+        lampGlow,
+        palette.lampGlow,
+        fog,
+      );
       if (arcade && frames[k].finishOn) this.drawGantry(ctx, frames[k], camX);
       this.paintTraffic(ctx, k, camZ, camY, palette.lampGlow);
       if (arcade && k === kPlayer) this.drawPlayer(ctx, camZ, camY, palette.lampGlow);
     }
     if (arcade && kPlayer >= n) this.drawPlayer(ctx, camZ, camY, palette.lampGlow);
+
+    // Rain streaks over the whole scene, under the HUD.
+    if (weather === 'rain' && this.rain) {
+      if (dt > 0) updateRainField(this.rain, dt, width, height);
+      paintRain(ctx, this.rain);
+    }
 
     // Arcade HUD: last on top of everything (gauges, map, lap strip).
     if (arcade && this.hud) {
@@ -743,6 +795,16 @@ export class Renderer {
         ctx.fillRect(sx, sy + h - glow, glow, glow);
         ctx.fillRect(sx + screenW - glow, sy + h - glow, glow, glow);
         ctx.globalAlpha = 1;
+      }
+      // Depth fog on the vehicle body.
+      if (this.fogLadder) {
+        const fa = fogAlphaFor(scale);
+        if (fa > 0.05) {
+          ctx.globalAlpha = fa;
+          ctx.fillStyle = this.fogLadder.color;
+          ctx.fillRect(sx, sy, screenW, h);
+          ctx.globalAlpha = 1;
+        }
       }
       // Rival name tags: only once the car is big enough to read.
       if (v.name !== undefined && screenW >= 10) {

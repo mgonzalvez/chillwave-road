@@ -90,3 +90,13 @@ export const HUD = {
   gears: 6,
   kphPerUnit: 240 / (SPEED.baseUnitsPerSecond * 1.25),
 } as const;
+
+/** Weather (Phase 11 add-on): fog depth band + rain streak field. */
+export const WEATHER = {
+  /** Depth (world units) where fog starts / fully saturates. */
+  fogNear: 6000,
+  fogFar: 26000,
+  fogLevels: 16,
+  drops: 90,
+  rainAlpha: 0.35,
+} as const;
