@@ -353,7 +353,7 @@ function resolveHardOverlaps(
   // Clamp chains: clamping a car behind leader X can move it into leader
   // Y, which re-opens X. Iterate until quiescent; the cap bounds the worst
   // case at fleet scale (12 vehicles converged in ≤6 passes in testing).
-  for (let pass = 0; pass < 12; pass++) {
+  for (let pass = 0; pass < 24; pass++) {
     if (!resolveHardOverlapsOnce(vehicles, routeLength, player, moveBetweenLanes)) break;
   }
 
