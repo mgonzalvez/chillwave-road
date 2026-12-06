@@ -32,8 +32,12 @@ const RIVAL_SETUP = [
 /** Grid stagger ahead of the start line (world units). */
 const GRID_STAGGER = [900, 500, 900, 500];
 
-export function createRivals(seed: number, baseCruise: number): TrafficVehicle[] {
-  const rivals = createTraffic(seed, RIVAL_NAMES.length, baseCruise);
+export function createRivals(
+  seed: number,
+  baseCruise: number,
+  routeLength: number,
+): TrafficVehicle[] {
+  const rivals = createTraffic(seed, RIVAL_NAMES.length, baseCruise, routeLength);
   rivals.forEach((v, i) => {
     const s = RIVAL_SETUP[i];
     v.name = RIVAL_NAMES[i];

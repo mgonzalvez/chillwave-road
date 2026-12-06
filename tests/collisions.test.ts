@@ -134,7 +134,7 @@ describe('bump decay', () => {
 
 describe('traffic reacts to the player', () => {
   it('brakes for a slower player ahead in the same lane', () => {
-    const vehicles = createTraffic(7, 1, 5000);
+    const vehicles = createTraffic(7, 1, 5000, LOOP);
     const v = vehicles[0];
     v.pos = 40000;
     v.lane = 2;
@@ -152,7 +152,7 @@ describe('traffic reacts to the player', () => {
   });
 
   it('brakes (not lane-changes) when lane changes are on cooldown', () => {
-    const vehicles = createTraffic(7, 1, 5000);
+    const vehicles = createTraffic(7, 1, 5000, LOOP);
     const v = vehicles[0];
     v.pos = 40000;
     v.lane = 2;
@@ -173,7 +173,7 @@ describe('traffic reacts to the player', () => {
   });
 
   it('ignores a player in another lane', () => {
-    const vehicles = createTraffic(7, 1, 5000);
+    const vehicles = createTraffic(7, 1, 5000, LOOP);
     const v = vehicles[0];
     v.pos = 40000;
     v.lane = 2;
@@ -218,7 +218,7 @@ describe('contact geometry', () => {
 
 describe('seed sanity', () => {
   it('seedPositions keeps fleet inside the loop', () => {
-    const v = createTraffic(3, 12, 5000);
+    const v = createTraffic(3, 12, 5000, LOOP);
     seedPositions(v, LOOP);
     for (const c of v) {
       expect(c.pos).toBeGreaterThanOrEqual(0);

@@ -22,19 +22,26 @@ function simulate(vehicles: TrafficVehicle[], seconds: number): void {
 
 describe('createTraffic', () => {
   it('is deterministic', () => {
-    const a = createTraffic(42, 8, BASE);
-    const b = createTraffic(42, 8, BASE);
+    const a = createTraffic(42, 8, BASE, LOOP);
+    const b = createTraffic(42, 8, BASE, LOOP);
     expect(a).toEqual(b);
   });
 
   it('slicing a larger set yields the smaller set (stable density)', () => {
-    const full = createTraffic(42, 8, BASE);
-    const four = createTraffic(42, 4, BASE);
-    expect(full.slice(0, 4)).toEqual(four);
+    const full = createTraffic(42, 8, BASE, LOOP);
+    const four = createTraffic(42, 4, BASE, LOOP);
+    // Per-vehicle draws (class/colour/lane/pace) are sequential and
+    // independent, so the slice matches; seeded POSITIONS depend on fleet
+    // size by design (the spread covers the loop).
+    const attrs = (v: TrafficVehicle) => ({
+      cls: v.cls, color: v.color, lane: v.lane, laneTarget: v.laneTarget,
+      cruise: v.cruise, speed: v.speed, changeCooldown: v.changeCooldown,
+    });
+    expect(full.slice(0, 4).map(attrs)).toEqual(four.map(attrs));
   });
 
   it('respects class/color/lane bounds', () => {
-    const v = createTraffic(7, 8, BASE);
+    const v = createTraffic(7, 8, BASE, LOOP);
     for (const car of v) {
       expect(car.cls).toBeGreaterThanOrEqual(0);
       expect(car.cls).toBeLessThan(VEHICLE_CLASSES);
@@ -47,7 +54,7 @@ describe('createTraffic', () => {
   });
 
   it('seedPositions spreads vehicles inside the loop', () => {
-    const v = createTraffic(9, 8, BASE);
+    const v = createTraffic(9, 8, BASE, LOOP);
     seedPositions(v, LOOP);
     for (const car of v) {
       expect(car.pos).toBeGreaterThanOrEqual(0);
@@ -58,7 +65,7 @@ describe('createTraffic', () => {
 
 describe('updateTraffic', () => {
   const setup = (): TrafficVehicle[] => {
-    const v = createTraffic(1234, 8, BASE);
+    const v = createTraffic(1234, 8, BASE, LOOP);
     seedPositions(v, LOOP);
     return v;
   };
@@ -136,7 +143,7 @@ describe('updateTraffic', () => {
   });
 
   it('keeps vehicles present in the visible window (no empty stretches)', () => {
-    const v = createTraffic(555, 8, BASE);
+    const v = createTraffic(555, 8, BASE, LOOP);
     seedPositions(v, LOOP);
     const rng = createRng(4242);
     const limit = 72000;

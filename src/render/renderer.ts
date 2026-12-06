@@ -33,7 +33,6 @@ import { buildSkyline, computeCurvatureShift, drawSkyline, type SkylineLayers } 
 import { createSprites, type SpriteSet } from './sprites';
 import {
   createTraffic,
-  seedPositions,
   updateTraffic,
   LANE_OFFSETS,
   type TrafficVehicle,
@@ -196,11 +195,19 @@ export class Renderer {
     this.lapTracker = createLapTracker(this.route.length, 0, records.bestLapSeconds);
     // Traffic is created at max density and sliced: lowering the setting
     // keeps a stable subset of the same vehicles.
-    this.allTraffic = createTraffic(DEFAULTS.worldSeed + 7, 12, SPEED.baseUnitsPerSecond);
-    seedPositions(this.allTraffic, this.route.length);
+    this.allTraffic = createTraffic(
+      DEFAULTS.worldSeed + 7,
+      12,
+      SPEED.baseUnitsPerSecond,
+      this.route.length,
+    );
     this.traffic = this.allTraffic.slice(0, this.settings.trafficDensity);
     // Rivals (arcade only): signature cars with names and race totals.
-    this.rivals = createRivals(DEFAULTS.worldSeed + 13, SPEED.baseUnitsPerSecond);
+    this.rivals = createRivals(
+      DEFAULTS.worldSeed + 13,
+      SPEED.baseUnitsPerSecond,
+      this.route.length,
+    );
     gridRivals(this.rivals, this.route.length, 0);
     this.fleet = this.buildFleet();
   }

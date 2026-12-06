@@ -7,8 +7,8 @@ const L = 512 * 300;
 
 describe('rivals', () => {
   it('are deterministic with distinct names, cars and paces', () => {
-    const a = createRivals(5, 5000);
-    const b = createRivals(5, 5000);
+    const a = createRivals(5, 5000, L);
+    const b = createRivals(5, 5000, L);
     expect(a.map((v) => `${v.name}:${v.cls}:${v.color}:${v.cruise}`)).toEqual(
       b.map((v) => `${v.name}:${v.cls}:${v.color}:${v.cruise}`),
     );
@@ -22,7 +22,7 @@ describe('rivals', () => {
   });
 
   it('grid places them level with the start, spread across lanes', () => {
-    const rivals = createRivals(5, 5000);
+    const rivals = createRivals(5, 5000, L);
     gridRivals(rivals, L, 20000);
     expect(new Set(rivals.map((v) => v.lane)).size).toBe(rivals.length);
     for (const v of rivals) {
@@ -45,7 +45,7 @@ describe('rivals', () => {
   });
 
   it('rivals keep race totals and are never recycled', () => {
-    const rivals = createRivals(5, 5000);
+    const rivals = createRivals(5, 5000, L);
     gridRivals(rivals, L, 0);
     const rng = createRng(9);
     let lastTotal = rivals[0].total ?? 0;
@@ -64,7 +64,7 @@ describe('rivals', () => {
 
   it('rivals follow the hard collision pass like any vehicle', () => {
     // Two rivals in the same lane at contact distance must clamp apart.
-    const rivals = createRivals(5, 5000);
+    const rivals = createRivals(5, 5000, L);
     gridRivals(rivals, L, 0);
     const [a, b] = rivals;
     a.pos = 50000;

@@ -87,9 +87,15 @@ const PLAYER_MIN_GAP = ((PLAYER_WORLD_L + VEHICLE_WORLD_L[0]) / 2) * MIN_GAP_FAC
 /**
  * Create `count` vehicles deterministically. Creating with a larger count
  * and slicing yields the same vehicles as creating with the smaller count
- * (per-vehicle RNG draws are sequential and independent).
+ * (per-vehicle RNG draws are sequential and independent). `routeLength` is
+ * REQUIRED so positions can never be forgotten.
  */
-export function createTraffic(seed: number, count: number, baseSpeed: number): TrafficVehicle[] {
+export function createTraffic(
+  seed: number,
+  count: number,
+  baseSpeed: number,
+  routeLength: number,
+): TrafficVehicle[] {
   const rng: Rng = createRng(seed);
   const out: TrafficVehicle[] = [];
   for (let i = 0; i < count; i++) {
@@ -108,11 +114,14 @@ export function createTraffic(seed: number, count: number, baseSpeed: number): T
       cruise,
       targetSmooth: cruise,
       following: false,
-      pos: rng.range(0, 1), // fraction; seedPositions() places real positions
+      pos: 0, // replaced by the seed pass below
       changeCooldown: 0,
       changeFrom: lane,
     });
   }
+  // Seeded HERE: there is no way to forget and end up with a clumped
+  // [0,1) fleet (the old createTraffic-then-seedPositions footgun).
+  seedPositions(out, routeLength);
   return out;
 }
 
@@ -341,14 +350,16 @@ function resolveHardOverlaps(
   player: { pos: number; speed: number; laneOff: number } | undefined,
   moveBetweenLanes: (i: number, from: number, to: number) => void,
 ): void {
-  // Clamp chains: pushing a car behind leader X can move it forward into
-  // leader Y. Iterate until quiescent (a couple of passes at fleet scale).
-  for (let pass = 0; pass < 3; pass++) {
+  // Clamp chains: clamping a car behind leader X can move it into leader
+  // Y, which re-opens X. Iterate until quiescent; the cap bounds the worst
+  // case at fleet scale (12 vehicles converged in ≤6 passes in testing).
+  for (let pass = 0; pass < 12; pass++) {
     if (!resolveHardOverlapsOnce(vehicles, routeLength, player, moveBetweenLanes)) break;
   }
+
 }
 
-function resolveHardOverlapsOnce(
+export function resolveHardOverlapsOnce(
   vehicles: TrafficVehicle[],
   routeLength: number,
   player: { pos: number; speed: number; laneOff: number } | undefined,
@@ -364,17 +375,19 @@ function resolveHardOverlapsOnce(
       const gapAB = wrapMod(b.pos - a.pos, routeLength);
       const gapBA = wrapMod(a.pos - b.pos, routeLength);
       const minGap = minGapFor(a.cls, b.cls);
-      if (gapAB < minGap) {
-        // b leads: clamp a behind it.
-        a.speed = Math.min(a.speed, b.speed);
-        a.pos = wrapMod(b.pos - minGap, routeLength);
-        a.following = true;
-        changed = true;
-      } else if (gapBA < minGap) {
-        // a leads: clamp b behind it.
-        b.speed = Math.min(b.speed, a.speed);
-        b.pos = wrapMod(a.pos - minGap, routeLength);
-        b.following = true;
+      if (gapAB < minGap || gapBA < minGap) {
+        // Longitudinal contact while laterally touching: split the excess
+        // EVENLY between the two cars (rear back, leader forward) instead
+        // of pinning the rear car to minGap — pinning stacks the rear car
+        // onto a THIRD car in a platoon and the chain never converges.
+        // Speeds clamp too, so the pair stops closing next frame.
+        const excess = minGap - (gapAB < minGap ? gapAB : gapBA);
+        const rear = gapAB < minGap ? a : b;
+        const lead = gapAB < minGap ? b : a;
+        rear.speed = Math.min(rear.speed, lead.speed);
+        rear.pos = wrapMod(rear.pos - excess / 2, routeLength);
+        lead.pos = wrapMod(lead.pos + excess / 2, routeLength);
+        rear.following = true;
         changed = true;
       } else if (
         Math.min(gapAB, gapBA) < SWEEP_ABORT_GAP &&
