@@ -1,0 +1,213 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CONTACT_LONG,
+  resolvePlayerContacts,
+} from '../src/sim/collisions';
+import { createPlayerState, updatePlayer, PLAYER_Z, type PlayerEnv } from '../src/sim/carPhysics';
+import { createTraffic, seedPositions, updateTraffic } from '../src/world/traffic';
+import { LANE_OFFSETS } from '../src/world/traffic';
+import { VEHICLE_WORLD_W } from '../src/world/carSizes';
+
+const DT = 0.05;
+const LOOP = 153600;
+const R = 1000;
+
+function env(over: Partial<PlayerEnv> = {}): PlayerEnv {
+  return {
+    routeLength: LOOP,
+    laneOffsets: LANE_OFFSETS,
+    curveAt: () => 0,
+    traffic: [],
+    cruise: 5000,
+    manual: true,
+    ...over,
+  };
+}
+
+const THROTTLE = { throttle: true, brake: false, steer: 0 as const };
+
+describe('rear contact', () => {
+  it('clamps player speed to the leader instead of passing through', () => {
+    const s = createPlayerState(2);
+    s.lateral = LANE_OFFSETS[2];
+    s.speed = 5000;
+    let camZ = 0;
+    const vehicles = [
+      { pos: camZ + PLAYER_Z + 3000, cls: 0, laneOff: LANE_OFFSETS[2], speed: 2000 },
+    ];
+    for (let t = 0; t < 6; t += DT) {
+      const pre = s.speed; // world advances with the post-contact speed
+      updatePlayer(s, DT, THROTTLE, env());
+      camZ += pre * DT;
+      vehicles[0].pos += 2000 * DT;
+      resolvePlayerContacts(s, vehicles, camZ, LOOP, R, DT);
+      const rel = vehicles[0].pos - (camZ + PLAYER_Z);
+      expect(rel).toBeGreaterThan(0); // never behind the leader's bumper
+    }
+    expect(s.speed).toBeLessThan(2100);
+    expect(s.braking).toBe(true); // brake lights lit while in contact
+  });
+
+  it('stays free when the leader is far ahead', () => {
+    const s = createPlayerState(2);
+    s.lateral = LANE_OFFSETS[2];
+    s.speed = 5000;
+    const vehicles = [
+      { pos: PLAYER_Z + 30000, cls: 0, laneOff: LANE_OFFSETS[2], speed: 2000 },
+    ];
+    for (let t = 0; t < 2; t += DT) {
+      updatePlayer(s, DT, THROTTLE, env());
+      resolvePlayerContacts(s, vehicles, 0, LOOP, R, DT);
+    }
+    expect(s.speed).toBeGreaterThan(4000);
+    expect(s.braking).toBe(false);
+  });
+});
+
+describe('side contact', () => {
+  it('pushes the player away from an overlapping vehicle', () => {
+    const s = createPlayerState(1);
+    s.lateral = 0; // mid-lane-change between lane 1 and 2
+    s.speed = 5000;
+    const vehicles = [
+      { pos: PLAYER_Z + 200, cls: 0, laneOff: LANE_OFFSETS[2], speed: 3000 },
+    ];
+    resolvePlayerContacts(s, vehicles, 0, LOOP, R, DT);
+    expect(s.lateral).toBeLessThan(-0.05); // pushed away from lane 2
+    expect(s.speed).toBeLessThan(5000 * 0.9);
+    expect(s.bump.mag).toBe(1);
+    expect(s.bump.dir).toBe(-1);
+  });
+
+  it('ignores vehicles in a disjoint lane', () => {
+    const s = createPlayerState(1);
+    s.lateral = LANE_OFFSETS[1];
+    s.speed = 5000;
+    const before = { ...s };
+    const vehicles = [
+      { pos: PLAYER_Z + 200, cls: 0, laneOff: LANE_OFFSETS[3], speed: 3000 },
+    ];
+    resolvePlayerContacts(s, vehicles, 0, LOOP, R, DT);
+    expect(s.lateral).toBe(before.lateral);
+    expect(s.bump.mag).toBe(0);
+  });
+
+  it('one bump per contact, not spam', () => {
+    const s = createPlayerState(1);
+    s.lateral = 0;
+    s.speed = 5000;
+    const vehicles = [
+      { pos: PLAYER_Z + 200, cls: 0, laneOff: LANE_OFFSETS[2], speed: 3000 },
+    ];
+    resolvePlayerContacts(s, vehicles, 0, LOOP, R, DT);
+    const latAfterFirst = s.lateral;
+    for (let t = 0; t < 10 * DT; t += DT) {
+      resolvePlayerContacts(s, vehicles, 0, LOOP, R, DT);
+    }
+    expect(s.lateral).toBe(latAfterFirst); // cooldown holds, no re-trigger
+  });
+});
+
+describe('bump decay', () => {
+  it('silences after ~0.35s', () => {
+    const s = createPlayerState(1);
+    s.bump = { mag: 1, dir: 1, t: 0 };
+    for (let t = 0; t < 0.5; t += DT) updatePlayer(s, DT, THROTTLE, env());
+    expect(s.bump.mag).toBe(0);
+  });
+});
+
+describe('traffic reacts to the player', () => {
+  it('brakes for a slower player ahead in the same lane', () => {
+    const vehicles = createTraffic(7, 1, 5000);
+    const v = vehicles[0];
+    v.pos = 40000;
+    v.lane = 2;
+    v.laneTarget = 2;
+    v.laneOff = LANE_OFFSETS[2];
+    v.speed = v.cruise;
+    v.targetSmooth = v.cruise;
+    for (let t = 0; t < 6; t += DT) {
+      updateTraffic(vehicles, DT, LOOP, {
+        player: { pos: 43000, speed: 1000, laneOff: LANE_OFFSETS[2] },
+      });
+    }
+    // Either it brakes for the slow player or slips past in another lane.
+    expect(v.lane !== 2 || v.speed < v.cruise * 0.6).toBe(true);
+  });
+
+  it('brakes (not lane-changes) when lane changes are on cooldown', () => {
+    const vehicles = createTraffic(7, 1, 5000);
+    const v = vehicles[0];
+    v.pos = 40000;
+    v.lane = 2;
+    v.laneTarget = 2;
+    v.laneOff = LANE_OFFSETS[2];
+    v.speed = v.cruise;
+    v.targetSmooth = v.cruise;
+    v.changeCooldown = 99;
+    let playerPos = 43000;
+    for (let t = 0; t < 6; t += DT) {
+      playerPos += 1000 * DT; // the player drives too
+      updateTraffic(vehicles, DT, LOOP, {
+        player: { pos: playerPos, speed: 1000, laneOff: LANE_OFFSETS[2] },
+      });
+    }
+    expect(v.lane).toBe(2);
+    expect(v.speed).toBeLessThan(v.cruise * 0.6);
+  });
+
+  it('ignores a player in another lane', () => {
+    const vehicles = createTraffic(7, 1, 5000);
+    const v = vehicles[0];
+    v.pos = 40000;
+    v.lane = 2;
+    v.laneTarget = 2;
+    v.laneOff = LANE_OFFSETS[2];
+    v.speed = v.cruise;
+    v.targetSmooth = v.cruise;
+    for (let t = 0; t < 6; t += DT) {
+      updateTraffic(vehicles, DT, LOOP, {
+        player: { pos: 43000, speed: 1000, laneOff: LANE_OFFSETS[0] },
+      });
+    }
+    expect(v.speed).toBeGreaterThan(v.cruise * 0.9);
+  });
+});
+
+describe('contact geometry', () => {
+  it('uses combined half-widths with forgiveness', () => {
+    // lateral gap just under the forgiving combined half-width still touches
+    const s = createPlayerState(1);
+    s.lateral = 0;
+    s.speed = 5000;
+    const half = ((VEHICLE_WORLD_W[0] + 456) / 2) * 0.85;
+    const vehicles = [
+      { pos: PLAYER_Z + 100, cls: 0, laneOff: half / R - 10 / R, speed: 3000 },
+    ];
+    resolvePlayerContacts(s, vehicles, 0, LOOP, R, DT);
+    expect(s.bump.mag).toBe(1);
+  });
+
+  it('rear contact range is CONTACT_LONG', () => {
+    const s = createPlayerState(2);
+    s.lateral = LANE_OFFSETS[2];
+    s.speed = 5000;
+    const vehicles = [
+      { pos: PLAYER_Z + CONTACT_LONG + 500, cls: 0, laneOff: LANE_OFFSETS[2], speed: 100 },
+    ];
+    resolvePlayerContacts(s, vehicles, 0, LOOP, R, DT);
+    expect(s.braking).toBe(false);
+  });
+});
+
+describe('seed sanity', () => {
+  it('seedPositions keeps fleet inside the loop', () => {
+    const v = createTraffic(3, 12, 5000);
+    seedPositions(v, LOOP);
+    for (const c of v) {
+      expect(c.pos).toBeGreaterThanOrEqual(0);
+      expect(c.pos).toBeLessThan(LOOP);
+    }
+  });
+});

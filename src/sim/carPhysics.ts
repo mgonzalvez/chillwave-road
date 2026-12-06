@@ -33,6 +33,10 @@ export interface PlayerState {
   targetLane: number;
   /** Autopilot lane-change cooldown. */
   laneCooldown: number;
+  /** Bump impulse from contacts (renderer turns it into a sprite nudge). */
+  bump: { mag: number; dir: -1 | 0 | 1; t: number };
+  /** Seconds until a new contact may register. */
+  contactCooldown: number;
 }
 
 export interface TrafficSample {
@@ -40,6 +44,8 @@ export interface TrafficSample {
   rel: number;
   lane: number;
   speed: number;
+  /** Interpolated lateral offset (lane changes in flight). */
+  laneOff: number;
 }
 
 export interface PlayerEnv {
@@ -67,6 +73,8 @@ export function createPlayerState(startLane: number): PlayerState {
     braking: false,
     targetLane: startLane,
     laneCooldown: 0,
+    bump: { mag: 0, dir: 0, t: 99 },
+    contactCooldown: 0,
   };
 }
 
@@ -115,6 +123,16 @@ export function updatePlayer(
   const curve = env.curveAt(0); // curvature under the camera ≈ under the car
   const push = centrifugal(curve, state.speed) * dt;
 
+  // Abort a lane change if the target lane became occupied mid-maneuver
+  // (otherwise the autopilot ghosts through a car that moved into its path).
+  if (!env.manual && Math.abs(laneOffsets[state.targetLane] - state.lateral) > 0.12) {
+    const tgt = laneOffsets[state.targetLane];
+    const blocked = env.traffic.some(
+      (t) => t.rel < 6000 && t.rel > -2000 && Math.abs(t.laneOff - tgt) < 0.18,
+    );
+    if (blocked) state.targetLane = nearestLane(state.lateral, laneOffsets);
+  }
+
   let steer: number;
   if (env.manual) {
     steer = input.steer;
@@ -159,6 +177,13 @@ export function updatePlayer(
   // Smoothed steer for sprite frames.
   state.steerVisual += (steer - state.steerVisual) * Math.min(1, 8 * dt);
   state.braking = braking;
+
+  // Bump impulse decay: a 0.35 s damped nudge, then silent.
+  state.bump.t += dt;
+  if (state.bump.t > 0.35) {
+    state.bump.mag = 0;
+    state.bump.t = 99;
+  }
 }
 
 /** Nearest lane index for a lateral offset. */

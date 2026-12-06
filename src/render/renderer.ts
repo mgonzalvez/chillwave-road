@@ -36,7 +36,9 @@ import {
   PLAYER_Z,
   type PlayerInput,
   type PlayerState,
+  type TrafficSample,
 } from '../sim/carPhysics';
+import { resolvePlayerContacts } from '../sim/collisions';
 import {
   buildPlayerSprites,
   buildVehicleSprites,
@@ -83,6 +85,11 @@ export class Renderer {
   private readonly playerState: PlayerState = createPlayerState(2);
   /** Manual input, written by the app when manual drive is enabled. */
   playerInput: PlayerInput = { throttle: false, brake: false, steer: 0 };
+
+  /** Current player speed, world units per second (arcade world speed). */
+  get playerSpeed(): number {
+    return this.playerState.speed;
+  }
 
   constructor(settings: Settings) {
     this.settings = settings;
@@ -232,14 +239,21 @@ export class Renderer {
         rng: this.trafficRng,
         camZ,
         limit: ROAD.drawDistance * this.route.segmentLength,
+        player: arcade
+          ? {
+              pos: camZ + PLAYER_Z,
+              speed: this.playerState.speed,
+              laneOff: this.playerState.lateral,
+            }
+          : undefined,
       });
       if (arcade) {
         const segLen = this.route.segmentLength;
         const nSeg = this.route.segmentCount;
-        const ahead: { rel: number; lane: number; speed: number }[] = [];
+        const ahead: TrafficSample[] = [];
         for (const v of this.traffic) {
           const rel = wrapMod(v.pos - camZ, this.route.length);
-          if (rel < 12000) ahead.push({ rel, lane: v.lane, speed: v.speed });
+          if (rel < 12000) ahead.push({ rel, lane: v.lane, speed: v.speed, laneOff: v.laneOff });
         }
         ahead.sort((a, b) => a.rel - b.rel);
         updatePlayer(this.playerState, dt, this.playerInput, {
@@ -251,6 +265,14 @@ export class Renderer {
           cruise: SPEED.baseUnitsPerSecond * this.settings.speedMultiplier,
           manual: this.settings.manualDrive,
         });
+        resolvePlayerContacts(
+          this.playerState,
+          this.traffic,
+          camZ,
+          this.route.length,
+          this.params.roadHalfWidth,
+          dt,
+        );
       }
     }
     const camY = PROJECTION.cameraHeight + elevationAt(this.route, camZ);
@@ -380,7 +402,12 @@ export class Renderer {
     const x = p.width / 2 + st.lateral * 0.2 * p.roadHalfWidth * scale * halfW;
     const screenW = Math.max(1, Math.round(this.playerSprites.worldW * scale * halfW));
     const screenH = Math.max(1, Math.round(this.playerSprites.worldH * scale * halfH));
-    const sx = Math.round(x - screenW / 2);
+    // Bump impulse: damped lateral nudge of the sprite on side contacts.
+    const bumpX =
+      st.bump.dir !== 0
+        ? Math.sin(st.bump.t * 40) * st.bump.mag * 5 * st.bump.dir
+        : 0;
+    const sx = Math.round(x - screenW / 2 + bumpX);
     const sy = Math.round(y - screenH);
 
     const shadowH = Math.max(1, Math.round(screenH * 0.08));

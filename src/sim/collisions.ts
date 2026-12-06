@@ -1,0 +1,125 @@
+/**
+ * Player ↔ traffic contact resolution (v3 bump physics). Pure and
+ * deterministic: the renderer feeds it the live fleet, it mutates the player
+ * state (speed clamp, lateral nudge, bump impulse, brake-light flag).
+ *
+ * Geometry: the player sits PLAYER_Z ahead of the camera; a vehicle contacts
+ * when its depth overlaps the player's within CONTACT_LONG and its lateral
+ * offset overlaps within 85% of the combined half-widths (forgiving corners).
+ *
+ *  - rear contact: player speed clamps to the leader's (you cannot drive
+ *    through a car) and the brake lights stay lit while in contact;
+ *  - side contact: the player is pushed away from the overlapping vehicle
+ *    (grip-limited nudge) and loses 15% of its speed.
+ *
+ * Traffic reacts to the player the other way round inside `updateTraffic`
+ * (the player is passed as a phantom leader), so cars behind you brake
+ * instead of stacking into your bumper.
+ */
+
+import { wrapMod } from '../math/interpolation';
+import { clamp } from '../math/interpolation';
+import { PLAYER_Z, type PlayerState } from './carPhysics';
+import { PLAYER_WORLD_W, VEHICLE_WORLD_W } from '../world/carSizes';
+
+/** Longitudinal contact half-range in world units. */
+export const CONTACT_LONG = 460;
+/** Lateral overlap forgiveness (combined half-widths × this). */
+export const LATERAL_FORGIVE = 0.85;
+/** Lateral nudge applied on a side swipe, in road-half-width fractions. */
+export const SIDE_NUDGE = 0.1;
+/** Speed kept after a side swipe. */
+export const SIDE_SPEED_KEEP = 0.85;
+/** Contact cooldown so a sustained overlap triggers one bump, not spam. */
+export const CONTACT_COOLDOWN = 0.6;
+
+export interface ContactVehicle {
+  pos: number;
+  cls: number;
+  laneOff: number;
+  speed: number;
+}
+
+export interface ContactOutcome {
+  rear: boolean;
+  side: boolean;
+  /** Lateral push direction for the sprite bump (0 = rear contact). */
+  dir: -1 | 0 | 1;
+}
+
+export function resolvePlayerContacts(
+  state: PlayerState,
+  vehicles: readonly ContactVehicle[],
+  camZ: number,
+  routeLength: number,
+  roadHalfWidth: number,
+  dt: number,
+): ContactOutcome {
+  state.contactCooldown = Math.max(0, state.contactCooldown - dt);
+  const outcome: ContactOutcome = { rear: false, side: false, dir: 0 };
+  const playerPos = camZ + PLAYER_Z;
+  const halfSum = ((PLAYER_WORLD_W + 0) / 2) * LATERAL_FORGIVE;
+
+  let bestSide: { overlap: number; v: ContactVehicle; dir: -1 | 1 } | null = null;
+  const rearLeads: ContactVehicle[] = [];
+
+  for (const v of vehicles) {
+    const rel = wrapMod(v.pos - playerPos, routeLength);
+    if (rel > routeLength / 2) continue; // behind: traffic sim owns that gap
+    const vHalf = ((VEHICLE_WORLD_W[v.cls] + PLAYER_WORLD_W) / 2) * LATERAL_FORGIVE;
+    void halfSum;
+    const latDiff = (state.lateral - v.laneOff) * roadHalfWidth;
+    const inRearBand = rel > 0 && rel < CONTACT_LONG;
+
+    // A vehicle in the rear band and mostly inside our own lane band is a
+    // lead: rear contact owns it (speed clamp), never a side swipe.
+    if (inRearBand && Math.abs(latDiff) < vHalf * 0.55) {
+      rearLeads.push(v);
+      continue;
+    }
+
+    // ---- side contact: lateral overlap alongside or clipping ----
+    if (rel > -CONTACT_LONG && rel < CONTACT_LONG) {
+      const overlap = vHalf - Math.abs(latDiff);
+      if (overlap > 0 && (!bestSide || overlap > bestSide.overlap)) {
+        bestSide = { overlap, v, dir: latDiff >= 0 ? 1 : -1 };
+      }
+    }
+  }
+
+  if (rearLeads.length > 0) outcome.rear = true;
+
+  // Side resolves first and owns the cooldown: a swipe must not be eaten by
+  // a simultaneous rear clamp (and vice versa).
+  if (bestSide) {
+    if (state.contactCooldown === 0) {
+      state.lateral = clamp(state.lateral + bestSide.dir * SIDE_NUDGE, -0.95, 0.95);
+      state.speed *= SIDE_SPEED_KEEP;
+      state.bump.mag = 1;
+      state.bump.dir = bestSide.dir;
+      state.bump.t = 0;
+      state.contactCooldown = CONTACT_COOLDOWN;
+      outcome.side = true;
+      outcome.dir = bestSide.dir;
+    }
+    return outcome;
+  }
+
+  if (rearLeads.length > 0) {
+    outcome.rear = true;
+    state.braking = true;
+    let leaderSpeed = Infinity;
+    for (const v of rearLeads) leaderSpeed = Math.min(leaderSpeed, v.speed);
+    if (state.speed > leaderSpeed) {
+      state.speed = leaderSpeed * 0.95;
+      if (state.contactCooldown === 0) {
+        state.bump.mag = 0.7;
+        state.bump.dir = 0;
+        state.bump.t = 0;
+        state.contactCooldown = CONTACT_COOLDOWN;
+      }
+    }
+  }
+
+  return outcome;
+}

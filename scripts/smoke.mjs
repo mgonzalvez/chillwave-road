@@ -239,12 +239,12 @@ try {
   await page.bringToFront();
   await page.waitForTimeout(150);
   const bt0 = await readDistance();
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(400); // generous window: rAF starves under load
   const bt1 = await readDistance();
   const delta = bt1 - bt0;
-  // ~200 ms at the persisted speed ≈ 1–3k units; counting the 1.2 s hidden
+  // ~400 ms at the persisted speed ≈ 2–6k units; counting the 1.2 s hidden
   // period would add ≥ 12k.
-  check('background-tab resume does not teleport road', delta > 300 && delta < 6000, `delta=${delta} over ~200ms`);
+  check('background-tab resume does not teleport road', delta > 300 && delta < 9000, `delta=${delta} over ~400ms`);
   await bgPage.close();
 
   check('no page errors', errors.length === 0, errors.join('; '));

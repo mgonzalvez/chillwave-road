@@ -56,7 +56,7 @@ describe('autopilot', () => {
     s.lateral = LANE_OFFSETS[2];
     sim(
       s,
-      baseEnv({ traffic: [{ rel: 5000, lane: 2, speed: 2000 }] }),
+      baseEnv({ traffic: [{ rel: 5000, lane: 2, speed: 2000, laneOff: LANE_OFFSETS[2] }] }),
       20,
     );
     expect(s.targetLane).not.toBe(2);
@@ -67,7 +67,7 @@ describe('autopilot', () => {
     s.lateral = LANE_OFFSETS[2];
     sim(
       s,
-      baseEnv({ traffic: [{ rel: 1800, lane: 2, speed: 2500 }] }),
+      baseEnv({ traffic: [{ rel: 1800, lane: 2, speed: 2500, laneOff: LANE_OFFSETS[2] }] }),
       15,
     );
     expect(s.speed).toBeLessThan(5000);
@@ -75,7 +75,7 @@ describe('autopilot', () => {
   });
 
   it('is deterministic', () => {
-    const env = baseEnv({ traffic: [{ rel: 6000, lane: 1, speed: 3000 }] });
+    const env = baseEnv({ traffic: [{ rel: 6000, lane: 1, speed: 3000, laneOff: LANE_OFFSETS[1] }] });
     const a = createPlayerState(1);
     const b = createPlayerState(1);
     sim(a, env, 40);

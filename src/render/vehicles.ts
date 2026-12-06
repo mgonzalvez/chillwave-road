@@ -17,6 +17,12 @@
  */
 
 import { mixColors } from './palette';
+import {
+  PLAYER_WORLD_H,
+  PLAYER_WORLD_W,
+  VEHICLE_WORLD_H,
+  VEHICLE_WORLD_W,
+} from '../world/carSizes';
 
 const GLASS_TOP = '#3a4a66';
 const GLASS_MID = '#232e46';
@@ -281,10 +287,8 @@ const CAR_KINDS: readonly KindDraw[] = [
 
 const SPRITE_W = [24, 24, 18, 26, 20, 26, 26];
 const SPRITE_H = [13, 13, 12, 11, 14, 13, 15];
-// World size = sprite pixels × per-class scale (keeps pixel aspect square).
-// Scale is tuned so a sedan reads ~23% of the 2000-unit road width.
-const WORLD_W = [456, 456, 396, 468, 480, 494, 520];
-const WORLD_H = [247, 247, 264, 198, 336, 247, 300];
+// World size lives in world/carSizes.ts (DOM-free) so physics can share it.
+// Size = sprite pixels × per-class scale, keeping pixel aspect square.
 
 function makeKind(cls: number, color: string, night: boolean): HTMLCanvasElement {
   const [c, ctx] = makeCanvas(SPRITE_W[cls], SPRITE_H[cls]);
@@ -302,8 +306,8 @@ export function buildVehicleSprites(): VehicleSprite[][] {
       perColor.push({
         day: makeKind(cls, color, false),
         night: makeKind(cls, color, true),
-        worldW: WORLD_W[cls],
-        worldH: WORLD_H[cls],
+        worldW: VEHICLE_WORLD_W[cls],
+        worldH: VEHICLE_WORLD_H[cls],
       });
     }
     out.push(perColor);
@@ -381,8 +385,8 @@ export function buildPlayerSprites(): PlayerSprites {
   return {
     day: set(false),
     night: set(true),
-    worldW: 494,
-    worldH: 266,
+    worldW: PLAYER_WORLD_W,
+    worldH: PLAYER_WORLD_H,
     spriteW: PLAYER_SPRITE_W,
     spriteH: PLAYER_SPRITE_H,
     tailLights: PLAYER_TAILLIGHTS,

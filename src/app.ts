@@ -297,7 +297,13 @@ export class ChillwaveApp {
     if (dt > 0) this.fpsEma = this.fpsEma * 0.95 + (1 / renderDt) * 0.05;
 
     if (!this.paused) {
-      this.travelDistance += SPEED.baseUnitsPerSecond * this.settings.speedMultiplier * dt;
+      // Arcade mode drives the world with the player car: manual throttle
+      // and autopilot both decide how fast the road scrolls.
+      const worldSpeed =
+        this.settings.mode === 'arcade'
+          ? this.renderer.playerSpeed
+          : SPEED.baseUnitsPerSecond * this.settings.speedMultiplier;
+      this.travelDistance += worldSpeed * dt;
       this.clock.update(dt);
     }
 

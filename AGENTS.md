@@ -67,7 +67,16 @@ QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`.
    *close* leader's speed only (<2200 units); lane-change triggers compare
    leader speed against **cruise**, not current speed — matching speed at
    range deadlocks the blocked test and the car never changes lanes.
-11. **Chase cam**: camera pans 80% of the player's lateral offset
+11. **Bump physics** (`src/sim/collisions.ts`): rear contact = rear band AND
+   mostly inside the player's lane band (speed clamps to the leader, brake
+   lights stay lit); everything else with lateral overlap is a side swipe
+   (grip-limited nudge + 15% speed loss). Side resolves first and owns the
+   0.6 s contact cooldown, so a swipe is never eaten by a simultaneous rear
+   clamp. Traffic sees the player as a phantom leader (`updateTraffic` opts)
+   and brakes or changes lane instead of stacking. Arcade mode drives the
+   world with the player car: `app.ts` advances travelDistance by
+   `renderer.playerSpeed`, so manual throttle/brake actually move the road.
+12. **Chase cam**: camera pans 80% of the player's lateral offset
    (`camX = lateral * roadHalfWidth * 0.8` into `paintSegmentRows`); the
    sprite keeps the remaining 20%. PLAYER_Z must project the car above the
    canvas bottom: surface y = horizonY + (cameraDepth / PLAYER_Z) * halfH.

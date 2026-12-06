@@ -47,6 +47,11 @@ export interface TrafficUpdateOpts {
   camZ?: number;
   /** Visible window in world units; vehicles leaving it are recycled. */
   limit?: number;
+  /**
+   * The player car as a phantom leader (arcade mode): traffic brakes for it
+   * and changes lane away instead of stacking into its bumper.
+   */
+  player?: { pos: number; speed: number; laneOff: number };
 }
 
 /** Gap (world units) used for following / overtaking / lane arbitration. */
@@ -133,14 +138,35 @@ export function updateTraffic(
 
   const laneClear = (lane: number, i: number): boolean => {
     const idx = byLane[lane];
-    if (idx.length === 0) return true;
-    for (const j of idx) {
-      if (j === i) continue;
-      const gap = wrapMod(vehicles[j].pos - vehicles[i].pos, routeLength);
-      const back = wrapMod(vehicles[i].pos - vehicles[j].pos, routeLength);
+    if (idx.length !== 0) {
+      for (const j of idx) {
+        if (j === i) continue;
+        const gap = wrapMod(vehicles[j].pos - vehicles[i].pos, routeLength);
+        const back = wrapMod(vehicles[i].pos - vehicles[j].pos, routeLength);
+        if (Math.min(gap, back) < MIN_LANE_GAP) return false;
+      }
+    }
+    const pl = opts?.player;
+    if (pl && Math.abs(LANE_OFFSETS[lane] - pl.laneOff) < 0.24) {
+      const gap = wrapMod(pl.pos - vehicles[i].pos, routeLength);
+      const back = wrapMod(vehicles[i].pos - pl.pos, routeLength);
       if (Math.min(gap, back) < MIN_LANE_GAP) return false;
     }
     return true;
+  };
+
+  const tryChangeLane = (i: number): void => {
+    const v = vehicles[i];
+    for (const dir of [1, -1]) {
+      const lane = (v.lane + dir + LANES) % LANES;
+      if (laneClear(lane, i)) {
+        v.laneTarget = lane;
+        moveBetweenLanes(i, v.lane, lane);
+        v.lane = lane;
+        v.changeCooldown = 2.5;
+        break;
+      }
+    }
   };
 
   // Keep the per-lane index current so simultaneous lane changes in one
@@ -170,15 +196,24 @@ export function updateTraffic(
       }
       // Blocked behind someone slower → look for a faster lane.
       if (gap < OVERTAKE_GAP * 0.6 && v.cruise > vehicles[lead].speed + 1 && v.changeCooldown === 0) {
-        for (const dir of [1, -1]) {
-          const lane = (v.lane + dir + LANES) % LANES;
-          if (laneClear(lane, i)) {
-            v.laneTarget = lane;
-            moveBetweenLanes(i, v.lane, lane);
-            v.lane = lane;
-            v.changeCooldown = 2.5;
-            break;
-          }
+        tryChangeLane(i);
+      }
+    }
+
+    // The player car as a phantom leader (arcade mode): brake for it and
+    // change lane away instead of stacking into its bumper.
+    const pl = opts?.player;
+    if (pl && Math.abs(pl.laneOff - v.laneOff) < 0.24) {
+      const gapP = wrapMod(pl.pos - v.pos, routeLength);
+      if (gapP < OVERTAKE_GAP) {
+        target = Math.min(target, pl.speed * 0.95);
+        if (gapP < FOLLOW_GAP) target = Math.min(target, pl.speed * 0.85);
+        if (
+          gapP < OVERTAKE_GAP * 0.6 &&
+          v.cruise > pl.speed + 1 &&
+          v.changeCooldown === 0
+        ) {
+          tryChangeLane(i);
         }
       }
     }
