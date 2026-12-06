@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRivals, gridRivals, racePosition, RIVAL_NAMES } from '../src/world/rivals';
 import { updateTraffic, LANE_OFFSETS, type TrafficVehicle } from '../src/world/traffic';
 import { createRng } from '../src/world/seededRandom';
+import { PLAYER_Z } from '../src/sim/carPhysics';
 
 const L = 512 * 300;
 
@@ -21,19 +22,35 @@ describe('rivals', () => {
     expect(paces[paces.length - 1]).toBeGreaterThan(1);
   });
 
-  it('grid places them level with the start, spread across lanes', () => {
+  it('grid staggers rivals behind the nose, spread across lanes', () => {
     const rivals = createRivals(5, 5000, L);
     gridRivals(rivals, L, 20000);
     expect(new Set(rivals.map((v) => v.lane)).size).toBe(rivals.length);
+    const nose = 20000 + PLAYER_Z;
     for (const v of rivals) {
       expect(v.laneOff).toBe(LANE_OFFSETS[v.lane]);
-      expect(v.total).toBeGreaterThan(20000);
+      // One nose reference for grid + position counter: every rival sits
+      // behind the player's nose, never ahead of it.
+      expect(v.total).toBeLessThan(nose);
+      expect(nose - (v.total ?? 0)).toBeGreaterThan(0);
+      expect(nose - (v.total ?? 0)).toBeLessThan(2000); // just behind
       const rel = ((v.pos - 20000) % L + L) % L;
-      expect(rel).toBeLessThan(2000); // just ahead of the line
+      expect(rel).toBeLessThan(2000); // near the start line
     }
   });
 
-  it('racePosition counts rivals ahead', () => {
+  it('the player is P1 at lights-out on a fresh grid', () => {
+    const rivals = createRivals(5, 5000, L);
+    gridRivals(rivals, L, 0);
+    // The position counter reads the nose (travelDistance + PLAYER_Z),
+    // the same reference gridRivals staggers against: the field starts
+    // behind the car, so the HUD must read 1/5 — not 5/5.
+    expect(racePosition(PLAYER_Z, rivals)).toEqual({ pos: 1, field: RIVAL_NAMES.length + 1 });
+    gridRivals(rivals, L, 42000);
+    expect(racePosition(42000 + PLAYER_Z, rivals)).toEqual({ pos: 1, field: 5 });
+  });
+
+  it('position flips only when a rival total passes the nose', () => {
     const rivals: TrafficVehicle[] = [
       { total: 100 } as TrafficVehicle,
       { total: 300 } as TrafficVehicle,
@@ -42,6 +59,9 @@ describe('rivals', () => {
     expect(racePosition(200, rivals)).toEqual({ pos: 2, field: 4 });
     expect(racePosition(400, rivals)).toEqual({ pos: 1, field: 4 });
     expect(racePosition(10, rivals)).toEqual({ pos: 4, field: 4 });
+    // The old camera-reference bug: a rival 300 units *behind* the nose
+    // must not count as ahead when the player total is camera + PLAYER_Z.
+    expect(racePosition(350, [{ total: 300 } as TrafficVehicle])).toEqual({ pos: 1, field: 2 });
   });
 
   it('rivals keep race totals and are never recycled', () => {

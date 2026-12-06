@@ -8,8 +8,9 @@
  *  - rivals are never recycled (teleporting a racer mid-race would lie);
  *  - `total` accumulates speed × dt monotonically, so position and laps
  *    survive route wrapping;
- *  - the grid places them staggered across lanes just ahead of the start
- *    line, level with the player.
+ *  - the grid staggers rivals *behind* the player's nose, so the grid and
+ *    the position counter share one reference (the nose): at lights-out
+ *    every rival is visibly behind the car and the HUD reads P1.
  */
 
 import {
@@ -18,6 +19,7 @@ import {
   type TrafficVehicle,
 } from './traffic';
 import { wrapMod } from '../math/interpolation';
+import { PLAYER_Z } from '../sim/carPhysics';
 
 export const RIVAL_NAMES = ['VOLT', 'NOVA', 'RUST', 'EKO'] as const;
 
@@ -51,19 +53,22 @@ export function createRivals(
 }
 
 /**
- * Place the grid: level with `startTotal`, staggered fore/aft and spread
- * across the four lanes. Called on session start, `?dist=` jumps and mode
- * switches so a race always starts clean.
+ * Place the grid: staggered fore/aft *behind the player's nose*
+ * (`startTotal + PLAYER_Z`) and spread across the four lanes. Rivals get
+ * the same nose reference the position counter uses, so the grid is always
+ * consistent with what the HUD reads. Called on session start, `?dist=`
+ * jumps and mode switches so a race always starts clean.
  */
 export function gridRivals(
   rivals: readonly TrafficVehicle[],
   routeLength: number,
   startTotal: number,
 ): void {
+  const nose = startTotal + PLAYER_Z;
   rivals.forEach((v, i) => {
     const lane = i % 4;
-    v.pos = wrapMod(startTotal + GRID_STAGGER[i], routeLength);
-    v.total = startTotal + GRID_STAGGER[i];
+    v.pos = wrapMod(nose - GRID_STAGGER[i], routeLength);
+    v.total = nose - GRID_STAGGER[i];
     v.lane = lane;
     v.laneTarget = lane;
     v.changeFrom = lane;
@@ -75,7 +80,11 @@ export function gridRivals(
 
 /**
  * Race position: 1 + how many rivals have covered more ground than the
- * player. Player total is the monotonic travelDistance.
+ * player. The player's total is its *nose* (`travelDistance + PLAYER_Z`),
+ * the same reference `gridRivals` staggers against — comparing the camera
+ * distance here put every grid rival "ahead" at lights-out (HUD read
+ * 5/5 while the field was visibly behind the car) and flipped the order
+ * ~PLAYER_Z units late mid-race.
  */
 export function racePosition(
   playerTotal: number,

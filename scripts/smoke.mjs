@@ -324,6 +324,15 @@ try {
   await page.click('#setting-hudMap'); // restore for later runs
 
   // ---- Phase 11: rivals, position, courses ------------------------------
+  // Position reference gate: on a fresh grid the player is P1. The grid
+  // and the counter share the nose reference (travelDistance + PLAYER_Z),
+  // so a paused capture is deterministic — unpaused, rivals drive off the
+  // stationary player within ~0.2 s and the order legitimately changes.
+  await page.goto(`http://127.0.0.1:${PORT}/?mode=arcade&clock=fixed&time=12:00&paused=1`, { waitUntil: 'load' });
+  await page.waitForTimeout(400);
+  const gridPos = await page.evaluate(() => window.__cwrHud);
+  check('arcade: player starts P1 on the grid', gridPos && gridPos.pos === 1 && gridPos.field === 5, JSON.stringify(gridPos));
+
   await page.goto(`http://127.0.0.1:${PORT}/?mode=arcade&clock=fixed&time=12:00&dist=20000`, { waitUntil: 'load' });
   // Sample early: at speed the grid rivals fall behind the camera within
   // half a second, so the tag check has to catch them in the near window.

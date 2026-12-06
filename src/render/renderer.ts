@@ -52,7 +52,7 @@ import {
   buildVehicleSprites,
   type VehicleSprite,
 } from './vehicles';
-import { createLapTracker, updateLaps, type LapTracker } from '../sim/laps';
+import { createLapTracker, reanchorTracker, updateLaps, type LapTracker } from '../sim/laps';
 import { createStepper, SIM_STEP, type Stepper } from '../sim/timestep';
 import { buildCourse, courseById, type CourseRoute } from '../world/courses';
 import { Hud, gearFor, speedToKph, type HudState } from './hud';
@@ -280,6 +280,11 @@ export class Renderer {
       this.hud?.setMap(this.courseRoute.map);
       this.hud?.markDirty();
     }
+    // Course switch swaps the route length: laps must re-anchor (and the
+    // grid re-form) against the new loop, same as a mode switch.
+    if (s.course !== prev.course) {
+      this.lapsResetPending = true;
+    }
     if (s.trafficDensity !== prev.trafficDensity) {
       this.traffic = this.allTraffic.slice(0, s.trafficDensity);
       this.fleet = this.buildFleet();
@@ -307,11 +312,10 @@ export class Renderer {
 
   /** Re-anchor lap counting to the current distance (QA `?dist=` hook). */
   reanchorLaps(travelDistance: number): void {
-    this.lapTracker.crossings = Math.floor(travelDistance / this.route.length);
-    this.lapTracker.laps = 0;
-    this.lapTracker.lapTime = 0;
-    this.lapTracker.lastLap = null;
-    // A fresh race starts on the grid, level with the car.
+    // The tracker follows the *live* route length: a course switch changes
+    // it, and crossings anchored to the old loop would lie.
+    reanchorTracker(this.lapTracker, this.route.length, travelDistance);
+    // A fresh race starts on the grid, staggered behind the nose.
     gridRivals(this.rivals, this.route.length, travelDistance);
   }
 
@@ -438,6 +442,13 @@ export class Renderer {
     const palette = paletteAt(minutes);
     const camZ = scenePosition(travelDistance, this.route);
     const arcade = this.settings.mode === 'arcade';
+    // Pending re-anchor (mode/course switch, QA `?dist=`) runs *before*
+    // the sim step: after a course swap the lap tracker must never see a
+    // step against the stale route length.
+    if (this.lapsResetPending) {
+      this.reanchorLaps(travelDistance);
+      this.lapsResetPending = false;
+    }
     // Fixed-timestep sim (backlog #4): physics integrates at 120 Hz
     // regardless of render rate; the carry lives in the stepper.
     if (dt > 0) {
@@ -447,12 +458,6 @@ export class Renderer {
       }
     }
     const camY = PROJECTION.cameraHeight + elevationAt(this.route, camZ);
-
-    // Mode-switch re-anchor: laps restart from wherever the car is now.
-    if (this.lapsResetPending) {
-      this.reanchorLaps(travelDistance);
-      this.lapsResetPending = false;
-    }
 
     // Rebuild skyline silhouettes only when the quantised palette shifts.
     const key = skylinePaletteKey(palette);
@@ -638,7 +643,7 @@ export class Renderer {
       s.bestLap = this.lapTracker.bestLap;
       s.mapProgress = wrapMod(camZ + PLAYER_Z, this.route.length) / this.route.length;
       s.courseName = courseById(this.settings.course).name;
-      const race = racePosition(travelDistance, this.rivals);
+      const race = racePosition(travelDistance + PLAYER_Z, this.rivals);
       s.pos = race.pos;
       s.field = race.field;
       this.hud.update(s, dt);

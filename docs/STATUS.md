@@ -1,6 +1,6 @@
 # Chillwave Road — Current Status
 
-Last updated: after the Phase 11 pass (rivals, courses, weather, gauges).
+Last updated: after Phase 13.1 (dashboard truth — position reference, course-switch lap anchors).
 
 ## What this is
 
@@ -37,11 +37,14 @@ nearest-neighbour. Two modes:
 
 | Phase 11 fixes | this commit | Projection unification: chase-cam camX now enters traffic/gantry/player (cars were off-road and contacts misaligned); centreline sampled by depth (reversed-interpolation sawtooth + frame-0 clamp pop fixed); markings as connected ribbons; course curvature clips + city-sway scales retuned; roadGeometry invariant tests |
 | Phase 11 | `1cf6264`…HEAD | Collision hardening (hard pairwise resolution, no ghosting); courses (4 named designed circuits replace road profiles; map = designed loop); rivals + position counter + name tags (fix: leader-match deadlock from camZ-relative sampling); authentic pre-rendered dial faces; weather fog/rain; night headlight pools; v3 acceptance doc |
+| Phase 13.1 | this commit | Dashboard truth: grid + position counter share the nose reference (`racePosition(travelDistance + PLAYER_Z)`, `gridRivals` staggers behind the nose — HUD read 5/5 at lights-out with the field visibly behind, and order flipped ~1500 units late); course switch re-anchors laps (live `routeLength` via pure `reanchorTracker`) and re-forms the grid; pending re-anchor runs before the sim step so no step ever sees the stale route length |
 
 ## Gates (current)
 
-- `npx vitest run` — **206 tests**
-- `node scripts/smoke.mjs` — 39 browser checks, all PASS
+- `npx vitest run` — **216 tests**
+- `node scripts/smoke.mjs` — 40 browser checks, all PASS (incl. `POS 1/5` at
+  the grid: paused capture, the only deterministic moment — unpaused, rivals
+  drive off the stationary player within ~0.2 s)
 - `node scripts/endurance.mjs --minutes 1` — 0.0 MB heap growth, 60 fps
 - `node scripts/verify-deploy.mjs` — root + Pages subpath OK, no external URLs
 - `node scripts/overlap-audit.mjs` — 60 s autopilot + 60 s manual with steer
@@ -158,8 +161,8 @@ gates (identity captures byte-identical, smoke/audit/endurance green):
 
 ## Open phases
 
-None committed. The game is feature-complete against PLAN_V3 plus the whole
-review backlog except the two deliberate deferrals above. Phase 13
-candidates, in rough order of value: heli cam (if a replay/mode use case
-appears), car customisation, or polish passes on whatever playtesting
-surfaces.
+Phase 13 in flight (`docs/PLAN_PHASE13.md`): item 1 (dashboard truth) landed.
+Remaining: item 2 (engine sound pass) and item 3 (track rotation — depends on
+1's course-switch anchors, now in place). After those, feature-complete
+against PLAN_V3 plus the review backlog except the two deliberate deferrals
+above.

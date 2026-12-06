@@ -48,6 +48,26 @@ export function createLapTracker(
 }
 
 /**
+ * Re-anchor the tracker to the current position and (optionally) route:
+ * crossings are recomputed against the *live* route length, the session
+ * counters reset, and the best lap survives. Used on mode switches, QA
+ * `?dist=` jumps and course switches — a course change swaps the route
+ * length, and a tracker still anchored to the old length would count
+ * crossings against the wrong loop.
+ */
+export function reanchorTracker(
+  tracker: LapTracker,
+  routeLength: number,
+  travelDistance: number,
+): void {
+  tracker.routeLength = routeLength;
+  tracker.crossings = Math.floor(travelDistance / routeLength);
+  tracker.laps = 0;
+  tracker.lapTime = 0;
+  tracker.lastLap = null;
+}
+
+/**
  * Advance the tracker. `dt` is already clamped app-side; a negative dt is
  * ignored (lap time never runs backwards). Returns whether the seam was
  * crossed this step and the completed lap's duration.
