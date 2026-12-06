@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, sanitizeSettings } from '../src/settings';
-import { loadSettings, saveSettings } from '../src/controls/storage';
+import { loadRecords, loadSettings, saveRecords, saveSettings } from '../src/controls/storage';
 
 class MemoryStorage implements Pick<Storage, 'getItem' | 'setItem'> {
   map = new Map<string, string>();
@@ -57,6 +57,13 @@ describe('sanitizeSettings', () => {
     expect(s.clouds).toBe(false);
     expect(s.detail).toBe(DEFAULT_SETTINGS.detail);
   });
+
+  it('sanitizes arcade HUD toggles (Phase 10)', () => {
+    const s = sanitizeSettings({ hudSpeedo: false, hudTacho: 'no', hudMap: 1 });
+    expect(s.hudSpeedo).toBe(false);
+    expect(s.hudTacho).toBe(DEFAULT_SETTINGS.hudTacho);
+    expect(s.hudMap).toBe(DEFAULT_SETTINGS.hudMap);
+  });
 });
 
 describe('storage', () => {
@@ -83,5 +90,37 @@ describe('storage', () => {
   it('works with no storage at all', () => {
     expect(loadSettings(null)).toEqual(DEFAULT_SETTINGS);
     expect(() => saveSettings(DEFAULT_SETTINGS, null)).not.toThrow();
+  });
+});
+
+describe('records storage (best lap)', () => {
+  it('round-trips the best lap', () => {
+    const store = new MemoryStorage();
+    saveRecords({ bestLapSeconds: 42.5 }, store);
+    expect(loadRecords(store)).toEqual({ bestLapSeconds: 42.5 });
+  });
+
+  it('rejects garbage, non-numbers and impossible times', () => {
+    const store = new MemoryStorage();
+    for (const raw of ['{not json', '{}', '{"bestLapSeconds":-3}', '{"bestLapSeconds":99999}', '{"bestLapSeconds":"fast"}']) {
+      store.setItem('chillwave-road.records.v1', raw);
+      expect(loadRecords(store).bestLapSeconds).toBeNull();
+    }
+  });
+
+  it('survives blocked and absent storage without throwing', () => {
+    const blocked = new BlockedStorage();
+    expect(() => saveRecords({ bestLapSeconds: 1 }, blocked)).not.toThrow();
+    expect(loadRecords(blocked).bestLapSeconds).toBeNull();
+    expect(loadRecords(null).bestLapSeconds).toBeNull();
+    expect(() => saveRecords({ bestLapSeconds: null }, null)).not.toThrow();
+  });
+
+  it('records survive independently of settings restore', () => {
+    // "Restore defaults" rewrites settings but must not touch records.
+    const store = new MemoryStorage();
+    saveRecords({ bestLapSeconds: 30 }, store);
+    saveSettings(DEFAULT_SETTINGS, store);
+    expect(loadRecords(store).bestLapSeconds).toBe(30);
   });
 });

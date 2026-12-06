@@ -65,6 +65,9 @@ export class ChillwaveApp {
     }
     const daylen = Number(query.get('daylen'));
     if (Number.isFinite(daylen) && daylen > 0) this.settings.dayLengthMinutes = daylen;
+    // QA hook: force the drive mode without touching persisted settings.
+    const mode = query.get('mode');
+    if (mode === 'screensaver' || mode === 'arcade') this.settings.mode = mode;
 
     this.renderer = new Renderer(this.settings);
     this.clock = new SimClock(
@@ -77,7 +80,15 @@ export class ChillwaveApp {
     this.debugEnabled = query.has('debug');
     if (this.debugEnabled) this.debug.el.hidden = false;
     const dist = Number(query.get('dist'));
-    if (Number.isFinite(dist) && dist >= 0) this.travelDistance = dist;
+    if (Number.isFinite(dist) && dist >= 0) {
+      this.travelDistance = dist;
+      // Lap counting anchors to the CURRENT distance so a QA jump can
+      // never fire a phantom seam crossing on the first frame.
+      this.renderer.reanchorLaps(dist);
+    }
+    // QA hook: start paused (stash-and-diff captures need deterministic
+    // frames; see AGENTS.md invariant 6).
+    if (query.has('paused')) this.paused = true;
 
     this.panel = createSettingsPanel({
       onChange: (patch) => this.applyPatch(patch),
@@ -119,6 +130,8 @@ export class ChillwaveApp {
       this.renderer.lastContact;
     (window as unknown as { __cwrPlayerRect?: unknown }).__cwrPlayerRect =
       this.renderer.playerRect;
+    (window as unknown as { __cwrLaps?: unknown }).__cwrLaps = this.renderer.lapTracker;
+    (window as unknown as { __cwrHud?: unknown }).__cwrHud = this.renderer.hudState;
   }
 
   // ---------------------------------------------------------------- settings

@@ -44,6 +44,14 @@ import {
   buildVehicleSprites,
   type VehicleSprite,
 } from './vehicles';
+import { createLapTracker, updateLaps, type LapTracker } from '../sim/laps';
+import { buildRouteMap, type RouteMap } from '../world/routeMap';
+import { Hud, gearFor, speedToKph, type HudState } from './hud';
+import { GANTRY_HEIGHT, GANTRY_WIDTH, buildGantry } from './gantry';
+import { loadRecords, saveRecords } from '../controls/storage';
+
+/** Gantry spans this many road widths (posts just outside the shoulders). */
+const GANTRY_SPAN = 2.6;
 
 const frames: SegmentFrame[] = [];
 
@@ -61,6 +69,7 @@ interface Cloud {
 
 export class Renderer {
   route!: Route;
+  private routeMap!: RouteMap;
   readonly params: ProjectionParams;
   private features!: RoadsideFeature[][];
   private readonly sprites: SpriteSet;
@@ -82,6 +91,17 @@ export class Renderer {
   private readonly vehicleSprites: VehicleSprite[][];
   private readonly buckets: TrafficVehicle[][] = [];
   private readonly playerSprites = buildPlayerSprites();
+  private readonly gantry = buildGantry();
+  private hud: Hud | null = null;
+  /** Lap state (arcade): live object, mutated in place — QA hook. */
+  readonly lapTracker: LapTracker;
+  private bestLapSaved = Number.POSITIVE_INFINITY; // ∞ = nothing persisted yet
+  private lapsResetPending = false;
+  /** Live HUD diagnostics (QA hook via window.__cwrHud). */
+  readonly hudState = { drawn: false, kph: 0, lap: 1 };
+  private readonly hudScratch: HudState = {
+    kph: 0, gear: 1, rpm: 0, lap: 1, lapTime: 0, bestLap: null, mapProgress: 0,
+  };
   private readonly playerState: PlayerState = (() => {
     // Start centred in a lane, not straddling the double yellow.
     const s = createPlayerState(2);
@@ -121,6 +141,10 @@ export class Renderer {
     this.initWorld();
     this.skyline = this.buildSkylineFor(paletteAt(720));
     this.vehicleSprites = buildVehicleSprites();
+    this.hud = new Hud(this.params.width, this.params.height, this.routeMap);
+    const records = loadRecords();
+    this.bestLapSaved = records.bestLapSeconds ?? Number.POSITIVE_INFINITY;
+    this.lapTracker = createLapTracker(this.route.length, 0, records.bestLapSeconds);
     // Traffic is created at max density and sliced: lowering the setting
     // keeps a stable subset of the same vehicles.
     this.allTraffic = createTraffic(DEFAULTS.worldSeed + 7, 12, SPEED.baseUnitsPerSecond);
@@ -145,6 +169,7 @@ export class Renderer {
       maxCurve: profile.maxCurve,
       hillAmps: profile.hillAmps,
     });
+    this.routeMap = buildRouteMap(this.route);
     this.features = createFeatures(
       createRng(DEFAULTS.worldSeed + 1),
       this.route,
@@ -195,13 +220,28 @@ export class Renderer {
     this.settings = s;
     if (s.roadProfile !== prev.roadProfile || s.detail !== prev.detail) {
       this.initWorld();
+      this.hud?.setMap(this.routeMap);
     }
     if (s.trafficDensity !== prev.trafficDensity) {
       this.traffic = this.allTraffic.slice(0, s.trafficDensity);
     }
+    // Mode switch polish: laps are measured per arcade session; the
+    // persisted best lap survives. The re-anchor happens on the next
+    // render frame, which is where travelDistance is known.
+    if (s.mode !== prev.mode) this.lapsResetPending = true;
+    this.hud?.setVisibility(s.hudSpeedo, s.hudTacho, s.hudMap);
+    this.hud?.markDirty();
     this.showStars = s.stars;
     this.showClouds = s.clouds;
     this.showCityLights = s.cityLights;
+  }
+
+  /** Re-anchor lap counting to the current distance (QA `?dist=` hook). */
+  reanchorLaps(travelDistance: number): void {
+    this.lapTracker.crossings = Math.floor(travelDistance / this.route.length);
+    this.lapTracker.laps = 0;
+    this.lapTracker.lapTime = 0;
+    this.lapTracker.lastLap = null;
   }
 
   /** Draw distance actually in use (debug overlay). */
@@ -310,9 +350,23 @@ export class Renderer {
         }
         this.lastContact.relNearest = relN;
         this.lastContact.latNearest = latN;
+        updateLaps(this.lapTracker, travelDistance, dt);
+        if (
+          this.lapTracker.bestLap !== null &&
+          this.lapTracker.bestLap < this.bestLapSaved
+        ) {
+          this.bestLapSaved = this.lapTracker.bestLap;
+          saveRecords({ bestLapSeconds: this.bestLapSaved });
+        }
       }
     }
     const camY = PROJECTION.cameraHeight + elevationAt(this.route, camZ);
+
+    // Mode-switch re-anchor: laps restart from wherever the car is now.
+    if (this.lapsResetPending) {
+      this.reanchorLaps(travelDistance);
+      this.lapsResetPending = false;
+    }
 
     // Rebuild skyline silhouettes only when the quantised palette shifts.
     const key = skylinePaletteKey(palette);
@@ -388,6 +442,7 @@ export class Renderer {
         drawDistance: this.drawDistance,
         nearClip: PROJECTION.nearClip,
         features: this.features,
+        finishLine: arcade,
       },
       frames,
     );
@@ -414,10 +469,53 @@ export class Renderer {
         prevEnd,
       );
       paintSegmentSprites(ctx, this.params, this.sprites, frames[k], lampGlow, palette.lampGlow);
+      if (arcade && frames[k].finishOn) this.drawGantry(ctx, frames[k], camX);
       this.paintTraffic(ctx, k, camZ, camY, palette.lampGlow);
       if (arcade && k === kPlayer) this.drawPlayer(ctx, camZ, camY, palette.lampGlow);
     }
     if (arcade && kPlayer >= n) this.drawPlayer(ctx, camZ, camY, palette.lampGlow);
+
+    // Arcade HUD: last on top of everything (gauges, map, lap strip).
+    if (arcade && this.hud) {
+      const kph = speedToKph(this.playerState.speed);
+      const gi = gearFor(kph);
+      const s = this.hudScratch; // reused: no per-frame allocation
+      s.kph = Math.round(kph);
+      s.gear = gi.gear;
+      s.rpm = gi.rpm;
+      s.lap = this.lapTracker.laps + 1;
+      s.lapTime = this.lapTracker.lapTime;
+      s.bestLap = this.lapTracker.bestLap;
+      s.mapProgress = wrapMod(camZ + PLAYER_Z, this.route.length) / this.route.length;
+      this.hud.update(s, dt);
+      ctx.drawImage(this.hud.canvas, 0, 0);
+    }
+    this.hudState.drawn = arcade;
+    this.hudState.kph = Math.round(speedToKph(this.playerState.speed));
+    this.hudState.lap = this.lapTracker.laps + 1;
+  }
+
+  /**
+   * Start gantry at the seam segment: posts straddle the road, banner sits
+   * above it. Projected from the frame's near edge like roadside sprites,
+   * so hills and depth ordering stay consistent (drawn before that
+   * bucket's traffic: cars pass under the banner).
+   */
+  private drawGantry(
+    ctx: CanvasRenderingContext2D,
+    f: SegmentFrame,
+    camX: number,
+  ): void {
+    const p = this.params;
+    const halfW = p.width / 2;
+    const cx = p.width / 2 - (f.xOffN - camX) * f.scaleN * halfW;
+    const hwRoad = f.scaleN * p.roadHalfWidth * halfW;
+    const screenW = Math.round(hwRoad * GANTRY_SPAN);
+    if (screenW < 10) return; // too small to read; skip cleanly
+    const screenH = Math.round(screenW * (GANTRY_HEIGHT / GANTRY_WIDTH));
+    const sx = Math.round(cx - screenW / 2);
+    const sy = Math.round(f.yN - screenH);
+    ctx.drawImage(this.gantry, sx, sy, screenW, screenH);
   }
 
   /** Draw the player car (arcade mode): chase view, lean frames, brakes. */

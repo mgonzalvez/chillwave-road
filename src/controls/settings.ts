@@ -224,6 +224,39 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
   manualLabel.htmlFor = manualCheck.id;
   manualLabel.append(manualCheck, document.createTextNode('Manual drive (arrows)'));
 
+  // Arcade HUD toggles (v3 Phase 10) — only meaningful in arcade mode,
+  // so the whole section hides outside it.
+  const hudKeys = ['hudSpeedo', 'hudTacho', 'hudMap'] as const;
+  const hudLabels: Record<(typeof hudKeys)[number], string> = {
+    hudSpeedo: 'Speedometer',
+    hudTacho: 'Tachometer',
+    hudMap: 'Route map',
+  };
+  const hudInputs = {} as Record<(typeof hudKeys)[number], HTMLInputElement>;
+  const hudChecks = document.createElement('div');
+  hudChecks.className = 'checks';
+  for (const key of hudKeys) {
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.id = `setting-${key}`;
+    input.addEventListener('change', () => {
+      interact();
+      cb.onChange({ [key]: input.checked } as Partial<Settings>);
+    });
+    const label = document.createElement('label');
+    label.className = 'check';
+    label.htmlFor = input.id;
+    label.append(input, document.createTextNode(hudLabels[key]));
+    hudChecks.append(label);
+    hudInputs[key] = input;
+  }
+  const hudSection = document.createElement('div');
+  hudSection.className = 'hud-section';
+  const hudTitle = document.createElement('p');
+  hudTitle.className = 'hud-title';
+  hudTitle.textContent = 'Arcade HUD';
+  hudSection.append(hudTitle, hudChecks);
+
   // Buttons ---------------------------------------------------------------
   const pauseBtn = document.createElement('button');
   pauseBtn.type = 'button';
@@ -269,6 +302,7 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     row('Traffic', density),
     row('Mode', driveMode),
     manualLabel,
+    hudSection,
     checks,
     buttons,
     rmNote,
@@ -298,6 +332,10 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     density.value = String(s.trafficDensity);
     driveMode.value = s.mode;
     manualCheck.checked = s.manualDrive;
+    hudSection.hidden = s.mode !== 'arcade';
+    hudInputs.hudSpeedo.checked = s.hudSpeedo;
+    hudInputs.hudTacho.checked = s.hudTacho;
+    hudInputs.hudMap.checked = s.hudMap;
     pauseBtn.textContent = paused ? 'Resume' : 'Pause';
   };
 

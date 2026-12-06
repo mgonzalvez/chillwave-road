@@ -40,6 +40,8 @@ export interface SegmentFrame {
   xOffF: number;
   dashOn: boolean;
   shade: 0 | 1;
+  /** True on the seam segment when the arcade finish band is enabled. */
+  finishOn: boolean;
   features: RoadsideFeature[];
 }
 
@@ -53,6 +55,12 @@ export interface FrameComputeState {
   drawDistance: number;
   nearClip: number;
   features: RoadsideFeature[][];
+  /**
+   * Arcade-only flag: when true, the seam segment (segIdx 0) carries the
+   * checkered start/finish band. Left false in screensaver mode so its
+   * frames — and pixels — stay byte-identical to v2 (AGENTS invariant 6).
+   */
+  finishLine?: boolean;
 }
 
 /**
@@ -93,7 +101,7 @@ export function computeFrames(s: FrameComputeState, out: SegmentFrame[]): number
     if (out.length <= n) {
       out.push({
         segIdx: 0, worldZ: 0, scaleN: 0, scaleF: 0, yN: 0, yF: 0,
-        xOffN: 0, xOffF: 0, dashOn: false, shade: 0, features: [],
+        xOffN: 0, xOffF: 0, dashOn: false, shade: 0, finishOn: false, features: [],
       });
     }
     const f = out[n];
@@ -107,6 +115,8 @@ export function computeFrames(s: FrameComputeState, out: SegmentFrame[]): number
     f.xOffF = x + dx;
     f.dashOn = isDashOn(worldZ, route);
     f.shade = (groundShadePhase(worldZ, route) === 0 ? 0 : 1) as 0 | 1;
+    // The band spans exactly one segment (the seam): segIdx 0 only.
+    f.finishOn = s.finishLine === true && segIdx === 0;
     f.features = s.features[segIdx];
     n++;
 
@@ -238,6 +248,22 @@ export function paintSegmentRows(
       const w = Math.max(1, cOut - cIn);
       ctx.fillRect(cx - cOut, row, w, 1);
       ctx.fillRect(cx + cIn, row, w, 1);
+    }
+
+    // Checkered start/finish band (arcade only, seam segment). Painted over
+    // every marking so it reads as road furniture. Cell rows are anchored to
+    // WORLD distance within the band (no shimmer as the band sweeps past);
+    // columns are fixed across the road width.
+    if (f.finishOn && roadW >= 4) {
+      const bandRows = 4; // checker rows across the band's one-segment depth
+      const rowCell = Math.floor((1 - t) * bandRows) & 1;
+      for (let c = 0; c < 8; c++) {
+        const x0 = roadL + Math.round((c * roadW) / 8);
+        const x1 = roadL + Math.round(((c + 1) * roadW) / 8);
+        if (x1 <= x0) continue;
+        ctx.fillStyle = (c + rowCell) & 1 ? '#15161c' : '#e8e6da';
+        ctx.fillRect(x0, row, x1 - x0, 1);
+      }
     }
   }
 

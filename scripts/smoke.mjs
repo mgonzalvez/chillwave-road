@@ -247,6 +247,82 @@ try {
   check('background-tab resume does not teleport road', delta > 300 && delta < 9000, `delta=${delta} over ~400ms`);
   await bgPage.close();
 
+  // ---- Phase 10: arcade HUD, laps, finish furniture -----------------------
+  // 17. Arcade mode: HUD drawn + lap counted across the seam.
+  await page.goto(`http://127.0.0.1:${PORT}/?mode=arcade&clock=fixed&time=12:00&dist=153200`, { waitUntil: 'load' });
+  await page.waitForTimeout(1500);
+  const lapState = await page.evaluate(() => window.__cwrLaps);
+  check('arcade: lap counts across the seam', lapState && lapState.laps >= 1, JSON.stringify({ laps: lapState?.laps }));
+  const hudArcade = await page.evaluate(() => window.__cwrHud);
+  check('arcade: HUD drawn', hudArcade && hudArcade.drawn === true, JSON.stringify(hudArcade));
+
+  // 18. HUD content check: the speedometer panel must visibly change the
+  // frame (differential vs screensaver at the same paused distance — an
+  // absolute color probe can't see through the 62%-alpha panel blend).
+  const speedoRegion = async () => page.evaluate(() => {
+    const ctx = document.querySelector('#screen').getContext('2d');
+    return Array.from(ctx.getImageData(4, 158, 54, 54).data);
+  });
+  await page.goto(`http://127.0.0.1:${PORT}/?mode=arcade&clock=fixed&time=12:00&dist=60000&paused=1`, { waitUntil: 'load' });
+  await page.waitForTimeout(700);
+  const speedoArcade = await speedoRegion();
+  await page.goto(`http://127.0.0.1:${PORT}/?clock=fixed&time=12:00&dist=60000&paused=1`, { waitUntil: 'load' });
+  await page.waitForTimeout(700);
+  const speedoPlain = await speedoRegion();
+  let hudDiff = 0;
+  for (let i = 0; i < speedoArcade.length; i += 4) {
+    if (
+      Math.abs(speedoArcade[i] - speedoPlain[i]) > 8 ||
+      Math.abs(speedoArcade[i + 1] - speedoPlain[i + 1]) > 8 ||
+      Math.abs(speedoArcade[i + 2] - speedoPlain[i + 2]) > 8
+    ) hudDiff++;
+  }
+  check('arcade: speedometer panel painted (content check)', hudDiff > 800, `changed px=${hudDiff}/2916`);
+
+  // 19. Finish furniture: the checkered band + gantry add dark pixels at
+  // the seam (differential vs screensaver at the same distance — the noon
+  // lane lines are near-white, so absolute light counts prove nothing).
+  const countDark = async () => page.evaluate(() => {
+    const ctx = document.querySelector('#screen').getContext('2d');
+    // Band region: seam ~3600 units ahead projects to rows ~139-145, road
+    // ~106px wide centred on x=192; the gantry banner sits just above.
+    const img = ctx.getImageData(100, 128, 184, 28).data;
+    let dark = 0;
+    for (let i = 0; i < img.length; i += 4) {
+      if (img[i] < 40 && img[i + 1] < 40 && img[i + 2] < 48) dark++;
+    }
+    return dark;
+  });
+  await page.goto(`http://127.0.0.1:${PORT}/?mode=arcade&clock=fixed&time=12:00&dist=150000&paused=1`, { waitUntil: 'load' });
+  await page.waitForTimeout(700);
+  const darkArcade = await countDark();
+  await page.goto(`http://127.0.0.1:${PORT}/?clock=fixed&time=12:00&dist=150000&paused=1`, { waitUntil: 'load' });
+  await page.waitForTimeout(700);
+  const darkScreen = await countDark();
+  check('arcade: finish furniture visible at the seam', darkArcade > darkScreen + 150, `arcade=${darkArcade} screensaver=${darkScreen}`);
+
+  // 20. Screensaver mode: HUD stays hidden (v2-locked view).
+  await page.goto(`http://127.0.0.1:${PORT}/?clock=fixed&time=12:00`, { waitUntil: 'load' });
+  await page.waitForTimeout(600);
+  const hudOff = await page.evaluate(() => window.__cwrHud);
+  check('screensaver: HUD hidden', hudOff && hudOff.drawn === false, JSON.stringify(hudOff));
+
+  // 21. HUD toggles persist and hide outside arcade mode.
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('s');
+  await page.waitForTimeout(300);
+  const hudSectionHidden = await page.$eval('#settings-panel .hud-section', (el) => el.hidden);
+  check('HUD section hidden in screensaver mode', hudSectionHidden === true);
+  await page.selectOption('#settings-panel select[aria-label="Drive mode"]', 'arcade');
+  await page.waitForTimeout(300);
+  const hudSectionShown = await page.$eval('#settings-panel .hud-section', (el) => el.hidden);
+  check('HUD section visible in arcade mode', hudSectionShown === false);
+  await page.click('#setting-hudMap');
+  await page.waitForTimeout(200);
+  const storedHud = await readStored();
+  check('HUD toggle persists to storage', storedHud?.hudMap === false, JSON.stringify(storedHud?.hudMap));
+  await page.click('#setting-hudMap'); // restore for later runs
+
   check('no page errors', errors.length === 0, errors.join('; '));
 
   await browser.close();

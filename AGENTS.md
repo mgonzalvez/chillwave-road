@@ -18,13 +18,16 @@ Acceptance mapping: `docs/ACCEPTANCE.md`.
 npm run dev                      # http://localhost:5173
 npm run build                    # tsc --noEmit + vite build → dist/
 npm run test                     # vitest
-node scripts/smoke.mjs           # 24 browser checks (needs a build)
+node scripts/smoke.mjs           # 32 browser checks (needs a build)
 node scripts/endurance.mjs --minutes 3
 node scripts/verify-deploy.mjs   # root + subpath + no external URLs
 node scripts/shiftcheck.mjs      # parallax bounds/seam
+node scripts/paused-shot.mjs --query "clock=fixed&time=12:00&dist=100000" --out shots/x.png
+                                 # deterministic paused capture (identity gates)
 ```
 
-QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`.
+QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`,
+`?mode=arcade|screensaver`, `?paused=1`.
 
 ## Architecture invariants (do not break)
 
@@ -89,6 +92,15 @@ QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`.
    (`camX = lateral * roadHalfWidth * 0.8` into `paintSegmentRows`); the
    sprite keeps the remaining 20%. PLAYER_Z must project the car above the
    canvas bottom: surface y = horizonY + (cameraDepth / PLAYER_Z) * halfH.
+13. **Arcade furniture is arcade-only**: the finish band (`finishOn` frame
+   flag), gantry, laps and HUD are gated on `settings.mode === 'arcade'`;
+   screensaver frames must carry zero trace of them (identity gate). The
+   gate baseline must be a `?paused=1` capture via `scripts/paused-shot.mjs`
+   (it self-checks the sim is frozen): a Space-key pause lets the sim run
+   ~1 s first and produces a timing-dependent, invalid baseline.
+14. **HUD budget**: the cluster lives on one offscreen canvas rebuilt at
+   ~10 Hz (or when dirty) and blitted once per frame; HUD state objects are
+   reused scratch (no per-frame allocation).
 
 ## Verification protocol (learned the hard way — Phase 7 sprite wipe)
 

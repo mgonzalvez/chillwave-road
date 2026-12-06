@@ -25,6 +25,10 @@ export interface Settings {
   mode: 'screensaver' | 'arcade';
   /** Manual driving (arrows) in arcade mode; autopilot otherwise. */
   manualDrive: boolean;
+  /** Arcade HUD toggles (arcade mode only; hidden in screensaver). */
+  hudSpeedo: boolean;
+  hudTacho: boolean;
+  hudMap: boolean;
   /** User opt-in to full animation when the OS prefers reduced motion. */
   motionAllowed: boolean;
 }
@@ -46,6 +50,9 @@ export const DEFAULT_SETTINGS: Settings = {
   trafficDensity: 10,
   mode: 'screensaver',
   manualDrive: false,
+  hudSpeedo: true,
+  hudTacho: true,
+  hudMap: true,
   motionAllowed: false,
 };
 
@@ -90,6 +97,9 @@ export function sanitizeSettings(raw: unknown): Settings {
     trafficDensity: num('trafficDensity', 0, 12, d.trafficDensity),
     mode: enumOf('mode', ['screensaver', 'arcade'] as const, d.mode),
     manualDrive: bool('manualDrive', d.manualDrive),
+    hudSpeedo: bool('hudSpeedo', d.hudSpeedo),
+    hudTacho: bool('hudTacho', d.hudTacho),
+    hudMap: bool('hudMap', d.hudMap),
     motionAllowed: bool('motionAllowed', d.motionAllowed),
   };
 }

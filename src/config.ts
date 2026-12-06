@@ -86,3 +86,15 @@ export const SPEED = {
 
 /** Maximum simulated step after a stall/background tab (seconds). */
 export const MAX_DELTA_SECONDS = 0.05;
+
+/**
+ * Arcade HUD constants (v3 Phase 10). Speedometer full scale and fake
+ * gearbox; kphPerUnit maps world speed so the manual top speed
+ * (cruise × MANUAL_TOP_MULTIPLIER = 1.25, see sim/carPhysics.ts) reads a
+ * plausible 240 km/h at full deflection.
+ */
+export const HUD = {
+  maxKph: 240,
+  gears: 6,
+  kphPerUnit: 240 / (SPEED.baseUnitsPerSecond * 1.25),
+} as const;

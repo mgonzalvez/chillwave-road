@@ -1,6 +1,6 @@
 # Chillwave Road — Current Status
 
-Last updated: after the bump-physics hardening pass (commit following `0c34927`).
+Last updated: after the Phase 10 race-furniture + HUD pass.
 
 ## What this is
 
@@ -32,17 +32,24 @@ nearest-neighbour. Two modes:
 | 9 | `3bb2fe7` | Player car: pure physics, chase camera, lean frames, brake lights, autopilot/manual |
 | restyle | `60f6a5c` | Rear-view sprite anatomy for every class + night variants; traffic presence (spread seeds, far-ahead recycle, LOD clamp, fleet 12) |
 | bump | `8236783`, `0c34927` | Contact resolution (rear clamp, side scrapes), traffic phantom-leader, arcade world speed = player, width parity (`halfW`), lane-realistic sizes |
-| hardening | this commit | Depth-ordered player draw, in-flight lane-change abort, wider autopilot abort window, faster side push-out, overlap-audit script |
+| hardening | `cc2d7f1` | Depth-ordered player draw, in-flight lane-change abort, wider autopilot abort window, faster side push-out, overlap-audit script |
+| Phase 10 | this commit | Start/finish: checkered band + FINISH gantry at the seam; laps: pure tracker, lap counter + persisted best lap; HUD: speedometer, tachometer (fake gearbox), top-down route map, lap strip — all arcade-only, 10 Hz offscreen rebuild; settings: three HUD toggles (hidden outside arcade), `?mode=`/`?paused=1` QA hooks, records storage; paused-shot capture harness with frozen-sim self-check |
 
 ## Gates (current)
 
-- `npx vitest run` — **155 tests**
-- `node scripts/smoke.mjs` — 25 browser checks, all PASS
+- `npx vitest run` — **180 tests**
+- `node scripts/smoke.mjs` — 32 browser checks, all PASS
 - `node scripts/endurance.mjs --minutes 1` — 0.0 MB heap growth, 60 fps
 - `node scripts/verify-deploy.mjs` — root + Pages subpath OK, no external URLs
 - `node scripts/overlap-audit.mjs` — 60 s autopilot + 60 s manual with steer
   taps: worst sustained sprite overlap 0 (transient scrape clips ≤0.3 during
   deliberate side contact, cleared by the push-out)
+- **Screensaver identity (Phase 10 gate)** — paused captures (`paused=1`,
+  frozen-sim self-checked) at fixed clock + distance are byte-identical to
+  the pre-Phase-10 build, day and night. Capture protocol:
+  `node scripts/paused-shot.mjs --query … --out …` on both sides of the
+  stash boundary. Space-key pausing is NOT a valid baseline (the sim runs
+  for the ~1 s before the keypress).
 
 ## Collision model (summary)
 
@@ -64,14 +71,42 @@ nearest-neighbour. Two modes:
 - `dt` is clamped to 0.05 s app-side, so a frame can never skip the contact
   band at top speed (max closing × dt ≈ 312 < 460).
 
+## Race furniture + HUD (summary, Phase 10)
+
+All arcade-gated; screensaver rendering carries no trace of it (identity
+gate above):
+
+- **Finish band** (`render/road.ts`): `finishOn` flag on the seam segment
+  (segIdx 0) only when `finishLine` is on; the checker is painted inside the
+  existing row loop over every marking, cell rows anchored to world distance
+  (no shimmer). Tiling invariants untouched (tested).
+- **Gantry** (`render/gantry.ts`): pre-rendered 96×34 sprite (posts, FINISH
+  beam, checkered edge), drawn at the seam frame's near edge, before that
+  bucket's traffic so cars pass under the banner.
+- **Laps** (`sim/laps.ts`): pure tracker; crossing = floor(travelDistance /
+  routeLength) increment; multi-skip counted; best lap persisted separately
+  from settings (`chillwave-road.records.v1`) so Restore defaults can't wipe
+  it. Mode switch re-anchors the session (laps restart, best survives).
+- **HUD** (`render/hud.ts`): one offscreen canvas rebuilt at ~10 Hz (or on
+  dirty), blitted once per frame; no per-frame allocation. Speedo (0–240,
+  full scale = manual top speed), tacho (6-gear fake box, redline ticks),
+  map (`world/routeMap.ts`: heading-integrated polyline, residual gap spread
+  linearly so the circuit closes exactly — tested), lap strip.
+- **QA**: `window.__cwrLaps` / `__cwrHud`, `?mode=`, `?paused=1`,
+  `scripts/paused-shot.mjs` (self-checks the sim is frozen before capture —
+  a Space-key baseline silently invalidates identity gates).
+
 ## QA hooks
 
 URL: `?debug=1`, `?dist=N`, `?time=HH:MM`, `?clock=simulated|fixed|system`,
-`?daylen=N`, `paused` via Space.
+`?daylen=N`, `?mode=arcade|screensaver`, `?paused=1` (freeze sim from frame
+one; the only valid identity-gate baseline), Space to pause interactively.
 Window: `__cwrVehicles` (per-frame vehicle screen rects), `__cwrContacts`
-(rear/side/count/lateral/speed/nearest rel+lat), `__cwrPlayerRect`.
+(rear/side/count/lateral/speed/nearest rel+lat), `__cwrPlayerRect`,
+`__cwrLaps` (live lap tracker), `__cwrHud` (drawn/kph/lap).
 Scripts: `smoke`, `endurance`, `shiftcheck`, `verify-deploy`,
-`overlap-audit`, `screenshot` (`npm run shot -- --query … --out …`).
+`overlap-audit`, `screenshot` (`npm run shot -- --query … --out …`),
+`paused-shot` (deterministic identity-gate captures).
 
 ## Improvement backlog (review findings, not yet done)
 
@@ -102,8 +137,5 @@ Scripts: `smoke`, `endurance`, `shiftcheck`, `verify-deploy`,
 
 ## Open phases
 
-- **Phase 10** — race furniture + HUD: checkered start/finish band + gantry at
-  the loop seam, lap counter / best lap (persisted), toggleable speedometer +
-  tachometer, top-down route map, mode toggle polish.
 - **Phase 11** — 3–5 named rivals + position counter, then backlog picks
   (headlights first), v3 acceptance doc + QA harness extension.

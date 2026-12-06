@@ -40,3 +40,43 @@ export function saveSettings(settings: Settings, storage?: StorageLike): void {
     // Quota / blocked storage: settings stay in memory for this session.
   }
 }
+
+// ---------------------------------------------------------------- records
+
+/**
+ * Arcade records (v3 Phase 10): best lap in seconds, persisted separately
+ * from settings so "Restore defaults" never wipes a personal best. Same
+ * guarded-storage discipline as settings.
+ */
+
+const RECORDS_KEY = 'chillwave-road.records.v1';
+
+export interface Records {
+  bestLapSeconds: number | null;
+}
+
+export function loadRecords(storage?: StorageLike): Records {
+  const store = resolveStorage(storage);
+  if (!store) return { bestLapSeconds: null };
+  try {
+    const raw = store.getItem(RECORDS_KEY);
+    if (!raw) return { bestLapSeconds: null };
+    const parsed = JSON.parse(raw) as { bestLapSeconds?: unknown };
+    const v = parsed?.bestLapSeconds;
+    return typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 3600
+      ? { bestLapSeconds: v }
+      : { bestLapSeconds: null };
+  } catch {
+    return { bestLapSeconds: null };
+  }
+}
+
+export function saveRecords(records: Records, storage?: StorageLike): void {
+  const store = resolveStorage(storage);
+  if (!store) return;
+  try {
+    store.setItem(RECORDS_KEY, JSON.stringify(records));
+  } catch {
+    // Blocked storage: the record stays in memory for this session.
+  }
+}

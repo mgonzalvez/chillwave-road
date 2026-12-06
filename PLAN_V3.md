@@ -143,9 +143,19 @@ value change (throttled ~10 Hz).
   actually ahead (dist=100000), not dist=20000 where all four sit behind.
 - **Phase 9 — Player car**: physics, chase cam, steering frames, autopilot,
   manual toggle. Gate: physics unit tests; chase view stable on curvy preset.
-- **Phase 10 — Race furniture**: start/finish line, gantry, laps, HUD
-  (speedo/tacho/map), mode toggle. Gate: HUD legible; laps accurate across
-  seam; screensaver mode provably unchanged (pixel-diff vs v2 build).
+- **Phase 10 — Race furniture ✅ DONE (2026-12-05)**: checkered start/finish
+  band + FINISH gantry at the loop seam; pure lap tracker (lap counter, lap
+  time, best lap persisted in its own storage key); arcade HUD (speedometer,
+  fake-gearbox tachometer, heading-integrated route map with car dot + start
+  marker, lap strip) rebuilt at ~10 Hz into one offscreen canvas; three HUD
+  toggles in the settings panel (hidden outside arcade); `?mode=` / `?paused=1`
+  QA hooks; `scripts/paused-shot.mjs` deterministic capture harness with a
+  frozen-sim self-check. Gate: 180 tests (laps, map closure, gauge math,
+  finish-band gating); smoke 32/32 (HUD content + lap-across-seam + finish
+  furniture as differential pixel checks); endurance/shiftcheck/deploy/overlap
+  green; screensaver byte-identical to the pre-Phase-10 build, paused captures
+  day + night. Lesson recorded: a Space-key pause leaves a timing-dependent
+  head start and broke an earlier baseline — identity gates must use `paused=1`.
 - **Phase 11 — Rivals + extras backlog**: rival racers + position counter
   (decision: in scope), then §2 picks as agreed; v3 acceptance doc + QA
   harness extension.

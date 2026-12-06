@@ -40,7 +40,9 @@ node scripts/smoke.mjs                                          # controls smoke
 - Move the pointer — reveals the settings panel; it auto-hides after ~3 s
   (stays open while the pointer is inside it)
 - `?debug=1` URL parameter — FPS / distance / speed / city-shift / clock overlay
-- `?dist=`, `?time=`, `?clock=`, `?daylen=` — QA hooks
+- `?dist=`, `?time=`, `?clock=`, `?daylen=`, `?mode=arcade|screensaver`, `?paused=1` — QA hooks
+  (`paused=1` freezes the sim from frame one — the only valid baseline for
+  pixel-diff identity gates; see `scripts/paused-shot.mjs`)
 
 ## Scenery (v3 Phase 7)
 
@@ -112,16 +114,18 @@ node scripts/verify-deploy.mjs
 
 | Command | What it proves |
 |---|---|
-| `npm test` | 74 unit tests: projection, route seams, terrain continuity, skyline parallax, palettes, clock, settings sanitisation |
-| `node scripts/smoke.mjs` | 23 browser checks: playback/pause, panel reveal+auto-hide+pin, persistence across reload, reduced-motion opt-in, flicker-free pause, resize aspects, background-tab resume, zero console errors |
+| `npm test` | 180 unit tests: projection, route seams, terrain continuity, skyline parallax, palettes, clock, settings sanitisation, lap tracking, route-map closure, HUD gauge math, finish-band gating |
+| `node scripts/smoke.mjs` | 32 browser checks: playback/pause, panel reveal+auto-hide+pin, persistence across reload, reduced-motion opt-in, flicker-free pause, resize aspects, background-tab resume, arcade HUD content, lap counting across the seam, finish-furniture visibility, zero console errors |
 | `node scripts/endurance.mjs --minutes 3` | long-run stability: monotonic distance (no resets), flat heap, playable fps; captures start/mid/end screenshots |
 | `node scripts/verify-deploy.mjs` | dist loads at root and Pages-style subpath; no external URLs in built assets |
 | `node scripts/shiftcheck.mjs` | skyline parallax stays bounded and seam-continuous across the whole loop |
 | `node scripts/overlap-audit.mjs` | 60 s autopilot + 60 s manual drive: no sustained player/traffic sprite interpenetration (ghosting guard) |
+| `node scripts/paused-shot.mjs` | deterministic paused capture for stash-and-diff identity gates (self-checks the sim is frozen first) |
 
 Runtime diagnostics: `window.__cwrVehicles` (vehicle screen rects),
 `window.__cwrContacts` (rear/side contact state + counts),
-`window.__cwrPlayerRect`. Full project status: [docs/STATUS.md](docs/STATUS.md).
+`window.__cwrPlayerRect`, `window.__cwrLaps` (live lap tracker),
+`window.__cwrHud` (drawn/kph/lap). Full project status: [docs/STATUS.md](docs/STATUS.md).
 
 ## Gallery
 
@@ -141,6 +145,21 @@ Runtime diagnostics: `window.__cwrVehicles` (vehicle screen rects),
 
 Screensaver mode is byte-identical to the pre-Phase-9 build — verified by
 stashing the change and diffing a paused capture across the boundary.
+
+### Race furniture + HUD (v3 Phase 10)
+
+| Start/finish gantry (day) | The same seam at night |
+|---|---|
+| ![arcade seam day](docs/p10-arcade-seam.png) | ![arcade seam night](docs/p10-arcade-seam-night.png) |
+
+| Driving HUD: speedo, tach, map, lap strip | |
+|---|---|
+| ![arcade driving](docs/p10-arcade-driving.png) | |
+
+Checkered band + FINISH gantry at the loop seam, lap counter with persisted
+best lap, toggleable speedometer / tachometer / route-map inset, and a lap
+strip — all arcade-only. Screensaver mode stays byte-identical (paused
+capture diffed day + night across the Phase 10 boundary).
 
 ## Known limitations (Phase 5)
 
