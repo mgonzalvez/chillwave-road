@@ -114,8 +114,8 @@ node scripts/verify-deploy.mjs
 
 | Command | What it proves |
 |---|---|
-| `npm test` | 180 unit tests: projection, route seams, terrain continuity, skyline parallax, palettes, clock, settings sanitisation, lap tracking, route-map closure, HUD gauge math, finish-band gating |
-| `node scripts/smoke.mjs` | 32 browser checks: playback/pause, panel reveal+auto-hide+pin, persistence across reload, reduced-motion opt-in, flicker-free pause, resize aspects, background-tab resume, arcade HUD content, lap counting across the seam, finish-furniture visibility, zero console errors |
+| `npm test` | 206 unit tests: projection, route seams, terrain continuity, skyline parallax, palettes, clock, settings sanitisation, lap tracking, route-map closure, HUD gauge math, finish-band gating |
+| `node scripts/smoke.mjs` | 39 browser checks: playback/pause, panel reveal+auto-hide+pin, persistence across reload, reduced-motion opt-in, flicker-free pause, resize aspects, background-tab resume, arcade HUD content, lap counting across the seam, finish-furniture visibility, zero console errors |
 | `node scripts/endurance.mjs --minutes 3` | long-run stability: monotonic distance (no resets), flat heap, playable fps; captures start/mid/end screenshots |
 | `node scripts/verify-deploy.mjs` | dist loads at root and Pages-style subpath; no external URLs in built assets |
 | `node scripts/shiftcheck.mjs` | skyline parallax stays bounded and seam-continuous across the whole loop |

@@ -30,6 +30,9 @@ export interface SegmentFrame {
   segIdx: number;
   /** Absolute world Z of the segment's near edge (pattern source). */
   worldZ: number;
+  /** Camera-relative depth of the near edge BEFORE the nearClip clamp
+   *  (may be negative): rows sample lateral offset by depth, not by row. */
+  zNearRaw: number;
   /** Near/far perspective scales. */
   scaleN: number;
   scaleF: number;
@@ -103,17 +106,24 @@ export function computeFrames(s: FrameComputeState, out: SegmentFrame[]): number
 
     if (out.length <= n) {
       out.push({
-        segIdx: 0, worldZ: 0, scaleN: 0, scaleF: 0, yN: 0, yF: 0,
+        segIdx: 0, worldZ: 0, zNearRaw: 0, scaleN: 0, scaleF: 0, yN: 0, yF: 0,
         xOffN: 0, xOffF: 0, dashOn: false, shade: 0, finishOn: false, features: [],
       });
     }
     const f = out[n];
     f.segIdx = segIdx;
     f.worldZ = worldZ;
+    f.zNearRaw = zNearRaw;
     f.scaleN = scaleN;
     f.scaleF = scaleF;
     f.yN = yN;
     f.yF = yF;
+    // Integrator order matters: the segment's own curve must be in `dx`
+    // BEFORE its edges are taken, or the near edge of the next segment
+    // (which accumulates one more curve) jumps by curve[segIdx] world units
+    // at every boundary — a sawtooth the row rasteriser draws as a zigzag
+    // in the markings on tight courses.
+    dx += route.curves[segIdx];
     f.xOffN = x;
     f.xOffF = x + dx;
     f.dashOn = isDashOn(worldZ, route);
@@ -123,9 +133,8 @@ export function computeFrames(s: FrameComputeState, out: SegmentFrame[]): number
     f.features = s.features[segIdx];
     n++;
 
-    // Curve integrator (p1 at x, p2 at x+dx, then advance).
-    dx += route.curves[segIdx];
-    x += dx;
+    // Advance the integrator to the next segment's near edge.
+    x = f.xOffF;
   }
   return n;
 }
@@ -162,6 +171,75 @@ export function segmentRowRange(
   return { top: Math.min(rowStart, prevEnd), rowEnd };
 }
 
+/** Ribbon scratch: previous rounded centre per marking column (module-level
+ *  so the hot loop allocates nothing). MARK_NONE = "line was off last row". */
+const MARK_NONE = -1e9;
+const MARK_RUMBLE_L = 0;
+const MARK_RUMBLE_R = 1;
+const MARK_EDGE_L = 2;
+const MARK_EDGE_R = 3;
+const MARK_LANE_L = 4;
+const MARK_LANE_R = 5;
+const MARK_CENTER_L = 6;
+const MARK_CENTER_R = 7;
+const MARK_PREV = new Float64Array(8);
+
+/** Draw one marking column's row as a ribbon connecting to the previous
+ *  row's centre (steep diagonals stay connected; no per-frame boil). */
+function ribbon(slot: number, center: number, w: number, row: number): void {
+  const c = Math.round(center);
+  const half = Math.floor(w / 2);
+  const prev = MARK_PREV[slot];
+  const ctx = ribbonCtx;
+  if (prev === MARK_NONE) {
+    ctx.fillRect(c - half, row, w, 1);
+  } else {
+    const x0 = Math.min(prev, c) - half;
+    const x1 = Math.max(prev, c) + (w - 1 - half);
+    ctx.fillRect(x0, row, x1 - x0 + 1, 1);
+  }
+  MARK_PREV[slot] = c;
+}
+
+/** Set by paintSegmentRows for the ribbon helper (no per-call allocation). */
+let ribbonCtx: CanvasRenderingContext2D;
+
+/** Reset the marking ribbon chain once per frame (the far→near pass chains
+ *  rows across segment boundaries; dash/threshold gaps reset individual
+ *  columns themselves). */
+export function resetMarkingChain(): void {
+  MARK_PREV.fill(MARK_NONE);
+}
+
+
+/**
+ * Screen x of the road centre for one row of a segment (shared by the
+ * painter and tests/roadGeometry.test.ts so the guard cannot drift from
+ * the render path).
+ *
+ * u is the DEPTH fraction (0 = near edge, 1 = far edge) and xOffN/xOffF are
+ * the near/far edge offsets, so the lateral interpolation runs u. Rows used
+ * to pass the row parameter t (which equals u only for unclamped segments):
+ * frame 0's near edge is clamped by nearClip, so row-t sampling put the
+ * bottom rows at the wrong lateral offset whenever the camera fraction was
+ * non-zero — a pop that recurred every route fraction. Sampling by depth
+ * fixes that and keeps xOff and scale agreeing on the same z.
+ */
+export function rowCenterX(
+  f: SegmentFrame,
+  u: number,
+  p: ProjectionParams,
+  camX: number,
+): number {
+  const halfW = p.width / 2;
+  const scale = f.scaleF + (f.scaleN - f.scaleF) * (1 - u);
+  const xOff = f.xOffN + (f.xOffF - f.xOffN) * u;
+  // Chase cam: the camera pans 80% of the player's lateral offset, so the
+  // road centre shifts OPPOSITE the player's steer (minus convention: world
+  // +x is screen-left here, hence + camX inside the paren).
+  return p.width / 2 - (xOff + camX) * scale * halfW;
+}
+
 /** Paint one segment's scanlines. Call far→near for correct occlusion.
  *  `prevEnd` is the previous (farther) segment's rowEnd; returns this
  *  segment's rowEnd so the renderer can chain the ranges. */
@@ -178,13 +256,13 @@ export function paintSegmentRows(
   const range = segmentRowRange(f, p, prevEnd);
   if (!range) return prevEnd;
   const { top, rowEnd } = range;
+  ribbonCtx = ctx;
 
   const baseGround = f.shade === 0 ? palette.groundA : palette.groundB;
   const baseRumble = f.dashOn ? palette.rumbleA : palette.rumbleB;
   const fogLevels = s.fog?.levels;
 
   const rowSpan = f.yN - f.yF;
-  const xSpan = f.xOffF - f.xOffN;
   // Chase-cam lateral world offset (arcade mode); 0 keeps screensaver
   // rendering bit-identical.
   const camX = s.camX ?? 0;
@@ -194,8 +272,10 @@ export function paintSegmentRows(
     // clamped so the horizon-extension row samples the far edge.
     const t = rowSpan > 0 ? clamp((row + 0.5 - f.yF) / rowSpan, 0, 1) : 1;
     const scale = f.scaleF + (f.scaleN - f.scaleF) * t;
-    const xOff = f.xOffN + xSpan * t;
-    const cx = Math.round(p.width / 2 - (xOff - camX) * scale * halfW);
+    // Depth fraction for lateral sampling: agrees with the scale above on
+    // the same z, and survives the nearClip clamp on frame 0.
+    const u = clamp((1 / scale - f.zNearRaw) / s.route.segmentLength, 0, 1);
+    const cx = Math.round(rowCenterX(f, u, p, camX));
 
     // Depth fog: blend every band toward the fog colour by projected depth
     // (table lookup per row — no per-row string mixing, no allocation).
@@ -235,12 +315,18 @@ export function paintSegmentRows(
     ctx.fillStyle = roadColor;
     ctx.fillRect(roadL, row, roadW, 1);
 
-    // Rumble strips on the road edge, alternating with the dash rhythm.
+    // Markings are drawn as RIBBONS: each column connects its centre to the
+    // previous row's centre, so steep diagonals (tight courses put 10+ px of
+    // lateral gradient into a single row) stay connected instead of boiling
+    // into disconnected speckles that shimmer as the camera moves.
     if (f.dashOn && roadW >= 4) {
       ctx.fillStyle = rumbleColor;
       const rumbleW = Math.max(1, Math.round(hwRoad * (1 - RUMBLE_INNER)));
-      ctx.fillRect(roadR - rumbleW, row, rumbleW, 1);
-      ctx.fillRect(roadL, row, rumbleW, 1);
+      ribbon(MARK_RUMBLE_L, roadL + rumbleW / 2, rumbleW, row);
+      ribbon(MARK_RUMBLE_R, roadR - rumbleW / 2, rumbleW, row);
+    } else {
+      MARK_PREV[MARK_RUMBLE_L] = MARK_NONE;
+      MARK_PREV[MARK_RUMBLE_R] = MARK_NONE;
     }
 
     // Solid white edge lines.
@@ -249,17 +335,24 @@ export function paintSegmentRows(
       const eIn = Math.round(hwRoad * EDGE_LINE_INNER);
       const eOut = Math.round(hwRoad * EDGE_LINE_OUTER);
       const w = Math.max(1, eOut - eIn);
-      ctx.fillRect(cx - eOut, row, w, 1);
-      ctx.fillRect(cx + eIn, row, w, 1);
+      const mid = (eIn + eOut) / 2;
+      ribbon(MARK_EDGE_L, cx - mid, w, row);
+      ribbon(MARK_EDGE_R, cx + mid, w, row);
+    } else {
+      MARK_PREV[MARK_EDGE_L] = MARK_NONE;
+      MARK_PREV[MARK_EDGE_R] = MARK_NONE;
     }
 
     // Dashed white lane dividers at ±R/2 (4 lanes → dividers at half-width).
     if (f.dashOn && roadW >= 10) {
       ctx.fillStyle = laneColor;
       const lw = Math.max(1, Math.round(hwRoad * LANE_LINE_HALF));
-      for (const laneX of [cx - Math.round(hwRoad * 0.5), cx + Math.round(hwRoad * 0.5)]) {
-        ctx.fillRect(laneX - Math.floor(lw / 2), row, lw, 1);
-      }
+      const laneOff = Math.round(hwRoad * 0.5);
+      ribbon(MARK_LANE_L, cx - laneOff, lw, row);
+      ribbon(MARK_LANE_R, cx + laneOff, lw, row);
+    } else {
+      MARK_PREV[MARK_LANE_L] = MARK_NONE;
+      MARK_PREV[MARK_LANE_R] = MARK_NONE;
     }
 
     // Double yellow center line.
@@ -268,8 +361,12 @@ export function paintSegmentRows(
       const cIn = Math.round(hwRoad * CENTER_LINE_GAP);
       const cOut = Math.round(hwRoad * (CENTER_LINE_GAP + CENTER_LINE_HALF));
       const w = Math.max(1, cOut - cIn);
-      ctx.fillRect(cx - cOut, row, w, 1);
-      ctx.fillRect(cx + cIn, row, w, 1);
+      const mid = (cIn + cOut) / 2;
+      ribbon(MARK_CENTER_L, cx - mid, w, row);
+      ribbon(MARK_CENTER_R, cx + mid, w, row);
+    } else {
+      MARK_PREV[MARK_CENTER_L] = MARK_NONE;
+      MARK_PREV[MARK_CENTER_R] = MARK_NONE;
     }
 
     // Checkered start/finish band (arcade only, seam segment). Painted over

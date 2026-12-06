@@ -115,6 +115,19 @@ QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`,
    (`world/courses.ts`); curvature is derived (clipped + adaptive smoothing)
    and the map IS the loop. There is no RNG curvature walk anymore; the
    pre-Phase-11 pixel baseline is superseded.
+18. **The centreline is sampled by DEPTH, not by row**: `rowCenterX(f, u, …)`
+    takes u = depth fraction (0 = near edge); `xOffN`/`xOffF` are the near/far
+    edge offsets. Row-t sampling broke twice: it ran the interpolation
+    backwards (per-segment sawtooth = zigzag on courses) and it ignored the
+    nearClip clamp on frame 0 (bottom-row pop at non-zero camera fractions).
+    Markings are drawn as ribbons (each column connects to the previous row's
+    centre) so steep diagonals stay connected. Guard: `tests/roadGeometry.test.ts`
+    (per-row deviation vs the true windowed integrator + no sign flips).
+19. **One chase-cam convention everywhere**: `camX` (80% of player lateral)
+    enters road rows, traffic, gantry and player as `-(x + camX)`, lane
+    offsets at full screen scale. Traffic once lacked the term: nearby cars
+    sat up to ~130px off the road and contacts no longer lined up with the
+    player sprite ("cars pass through the player").
 
 ## Verification protocol (learned the hard way — Phase 7 sprite wipe)
 

@@ -18,7 +18,7 @@ import { createRng } from '../world/seededRandom';
 import { createFeatures, type RoadsideFeature } from '../world/features';
 import { elevationAt, scenePosition, segmentIndexAt, type Route } from '../world/route';
 import { mixColors, paletteAt, skylinePaletteKey, type Palette } from './palette';
-import { computeFrames, paintSegmentRows, type SegmentFrame } from './road';
+import { computeFrames, paintSegmentRows, resetMarkingChain, type SegmentFrame } from './road';
 import { paintSegmentSprites } from './roadside';
 import { buildSkyline, computeCurvatureShift, drawSkyline, type SkylineLayers } from './skyline';
 import { createSprites, type SpriteSet } from './sprites';
@@ -518,6 +518,7 @@ export class Renderer {
     const baseIndex = Math.floor(camZ / segLen);
     const frac = camZ - baseIndex * segLen;
     this.bucketTraffic(camZ, frac, n, segLen);
+    resetMarkingChain();
     this.lastVehiclePositions.length = 0;
     // Chase cam: the camera pans partially with the player's lateral offset.
     const camX = arcade ? this.playerState.lateral * this.params.roadHalfWidth * 0.8 : 0;
@@ -543,10 +544,10 @@ export class Renderer {
         fog,
       );
       if (arcade && frames[k].finishOn) this.drawGantry(ctx, frames[k], camX);
-      this.paintTraffic(ctx, k, camZ, camY, palette.lampGlow);
-      if (arcade && k === kPlayer) this.drawPlayer(ctx, camZ, camY, palette.lampGlow);
+      this.paintTraffic(ctx, k, camZ, camY, palette.lampGlow, camX);
+      if (arcade && k === kPlayer) this.drawPlayer(ctx, camZ, camY, palette.lampGlow, camX);
     }
-    if (arcade && kPlayer >= n) this.drawPlayer(ctx, camZ, camY, palette.lampGlow);
+    if (arcade && kPlayer >= n) this.drawPlayer(ctx, camZ, camY, palette.lampGlow, camX);
 
     // Rain streaks over the whole scene, under the HUD.
     if (weather === 'rain' && this.rain) {
@@ -593,7 +594,7 @@ export class Renderer {
   ): void {
     const p = this.params;
     const halfW = p.width / 2;
-    const cx = p.width / 2 - (f.xOffN - camX) * f.scaleN * halfW;
+    const cx = p.width / 2 - (f.xOffN + camX) * f.scaleN * halfW;
     const hwRoad = f.scaleN * p.roadHalfWidth * halfW;
     const screenW = Math.round(hwRoad * GANTRY_SPAN);
     if (screenW < 10) return; // too small to read; skip cleanly
@@ -634,6 +635,7 @@ export class Renderer {
     camZ: number,
     camY: number,
     darkness: number,
+    camX: number,
   ): void {
     const st = this.playerState;
     const p = this.params;
@@ -649,8 +651,22 @@ export class Renderer {
     const elevB = this.route.elevations[(seg + 1) % nSeg];
     const worldY = elevA + (elevB - elevA) * t;
     const y = p.horizonY + scale * (camY - worldY) * halfH;
-    // Camera pans 80% of the lateral offset; the sprite keeps the rest.
-    const x = p.width / 2 + st.lateral * 0.2 * p.roadHalfWidth * scale * halfW;
+    // Chase cam: pan the road centre 80% opposite the steer and place the
+    // car at its true lateral offset; the net sprite motion vs the unpanned
+    // centre is the remaining 20% (AGENTS invariant 12). The curve-offset
+    // integrator keeps the car on the road centreline through bends.
+    let xi = 0;
+    let dxi = 0;
+    const pSteps = Math.floor(PLAYER_Z / segLen);
+    for (let i = 0; i < pSteps; i++) {
+      dxi += this.route.curves[(wrapMod(Math.floor(pos / segLen) - pSteps + i + nSeg, nSeg))];
+      xi += dxi;
+    }
+    dxi += this.route.curves[seg]; // row interpolation includes the current curve
+    xi += dxi * ((pos - seg * segLen) / segLen); // linear, matches the rows
+    const x =
+      p.width / 2 - (xi + camX) * scale * halfW +
+      st.lateral * p.roadHalfWidth * scale * halfW;
     const screenW = Math.max(1, Math.round(this.playerSprites.worldW * scale * halfW));
     const screenH = Math.max(1, Math.round(this.playerSprites.worldH * scale * halfH));
     // Bump impulse: damped lateral nudge of the sprite on side contacts.
@@ -738,6 +754,7 @@ export class Renderer {
     camZ: number,
     camY: number,
     darkness: number,
+    camX: number,
   ): void {
     const bucket = this.buckets[k];
     if (!bucket || bucket.length === 0) return;
@@ -774,11 +791,18 @@ export class Renderer {
         dx += this.route.curves[(baseIndex + i) % nSeg];
         x += dx;
       }
-      const curveSeg = this.route.curves[seg];
-      x += dx * t2 + (curveSeg * t2 * t2) / 2;
+      // Match the road rows exactly: linear in t2 with the current
+      // segment's curve already in dx (see computeFrames integrator order).
+      dx += this.route.curves[seg];
+      x += dx * t2;
 
+      // Same chase-cam convention as the road rows: pan opposite the
+      // player's steer, lane offsets at full screen scale. Without the camX
+      // term nearby traffic sat up to ~130px off the road (shoulder/grass)
+      // and contact no longer lined up with the player sprite.
       const cx =
-        p.width / 2 - x * scale * halfW + v.laneOff * p.roadHalfWidth * scale * halfW;
+        p.width / 2 - (x + camX) * scale * halfW +
+        v.laneOff * p.roadHalfWidth * scale * halfW;
 
       // LOD clamp: distant cars keep a readable minimum size instead of
       // vanishing into sub-pixel specks long before the draw distance.

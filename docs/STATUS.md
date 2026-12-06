@@ -35,12 +35,13 @@ nearest-neighbour. Two modes:
 | hardening | `cc2d7f1` | Depth-ordered player draw, in-flight lane-change abort, wider autopilot abort window, faster side push-out, overlap-audit script |
 | Phase 10 | `61556ac` | Start/finish: checkered band + FINISH gantry at the seam; laps: pure tracker, lap counter + persisted best lap; HUD: speedometer, tachometer (fake gearbox), top-down route map, lap strip — all arcade-only, 10 Hz offscreen rebuild; settings: three HUD toggles (hidden outside arcade), `?mode=`/`?paused=1` QA hooks, records storage; paused-shot capture harness with frozen-sim self-check |
 
+| Phase 11 fixes | this commit | Projection unification: chase-cam camX now enters traffic/gantry/player (cars were off-road and contacts misaligned); centreline sampled by depth (reversed-interpolation sawtooth + frame-0 clamp pop fixed); markings as connected ribbons; course curvature clips + city-sway scales retuned; roadGeometry invariant tests |
 | Phase 11 | `1cf6264`…HEAD | Collision hardening (hard pairwise resolution, no ghosting); courses (4 named designed circuits replace road profiles; map = designed loop); rivals + position counter + name tags (fix: leader-match deadlock from camZ-relative sampling); authentic pre-rendered dial faces; weather fog/rain; night headlight pools; v3 acceptance doc |
 
 ## Gates (current)
 
-- `npx vitest run` — **198 tests**
-- `node scripts/smoke.mjs` — 38 browser checks, all PASS
+- `npx vitest run` — **206 tests**
+- `node scripts/smoke.mjs` — 39 browser checks, all PASS
 - `node scripts/endurance.mjs --minutes 1` — 0.0 MB heap growth, 60 fps
 - `node scripts/verify-deploy.mjs` — root + Pages subpath OK, no external URLs
 - `node scripts/overlap-audit.mjs` — 60 s autopilot + 60 s manual with steer
