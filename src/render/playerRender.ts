@@ -27,6 +27,10 @@ export interface PlayerPaint {
   darkness: number;
   /** Live QA rect (window.__cwrPlayerRect), mutated in place. */
   rect: { x: number; y: number; w: number; h: number };
+  /** Nitro flame intensity 0..1 (arcade only; 0 = no flames). */
+  flame: number;
+  /** Flicker phase (sim seconds; frozen when paused). */
+  flameT: number;
 }
 
 export function drawPlayerCar(ctx: CanvasRenderingContext2D, t: PlayerPaint): void {
@@ -109,6 +113,50 @@ export function drawPlayerCar(ctx: CanvasRenderingContext2D, t: PlayerPaint): vo
     for (const [tx, ty, tw, th] of t.sprites.tailLights) {
       ctx.fillRect(sx + tx * u, sy + ty * v, tw * u, th * v);
     }
+    ctx.globalAlpha = 1;
+  }
+
+  if (t.flame > 0.01) {
+    paintNitroFlames(ctx, sx, sy, screenW, screenH, t.flame, t.flameT);
+  }
+}
+
+/**
+ * Rear-view nitro jets: two exhaust flames hanging off the bumper, facing
+ * the camera (down-screen). Pixel stacks — white-hot core, amber middle,
+ * red tip — with a deterministic two-sine flicker so paused frames are
+ * reproducible. Pure fillRects, no allocation.
+ */
+function paintNitroFlames(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  screenW: number,
+  screenH: number,
+  flame: number,
+  t: number,
+): void {
+  const baseY = sy + screenH - 1;
+  const L = screenH * (0.55 + 0.45 * flame);
+  for (let i = 0; i < 2; i++) {
+    const cx = Math.round(sx + screenW * (i === 0 ? 0.3 : 0.7));
+    const flick =
+      0.72 +
+      0.18 * Math.sin(t * 47 + i * 2.1) +
+      0.1 * Math.sin(t * 89 + i * 5.3);
+    const len = Math.max(2, Math.round(L * flick));
+    const coreW = Math.max(1, Math.round(screenW * 0.1));
+    const midW = coreW + Math.max(1, Math.round(screenW * 0.06));
+    // Tip (longest, narrowest, red)
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = '#ff5a2a';
+    ctx.fillRect(cx - (coreW >> 1), baseY, coreW, len);
+    // Middle (amber, wider, shorter)
+    ctx.fillStyle = '#ffb03c';
+    ctx.fillRect(cx - (midW >> 1), baseY, midW, Math.max(2, len - Math.ceil(len * 0.35)));
+    // Core (white-hot, shortest)
+    ctx.fillStyle = '#fff3c4';
+    ctx.fillRect(cx - (coreW >> 1), baseY, coreW, Math.max(1, Math.ceil(len * 0.4)));
     ctx.globalAlpha = 1;
   }
 }

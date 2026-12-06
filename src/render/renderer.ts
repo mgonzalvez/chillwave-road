@@ -53,6 +53,13 @@ import {
   type VehicleSprite,
 } from './vehicles';
 import { createLapTracker, reanchorTracker, updateLaps, type LapTracker } from '../sim/laps';
+import {
+  NITRO_MULT,
+  createNitro,
+  setNitroHeld as setNitroHeldState,
+  updateNitro,
+  type NitroState,
+} from '../sim/nitro';
 import { createStepper, SIM_STEP, type Stepper } from '../sim/timestep';
 import { buildCourse, courseById, COURSE_IDS, type CourseId, type CourseRoute } from '../world/courses';
 import { SimPeriodTimer } from '../world/trackRotation';
@@ -145,6 +152,8 @@ export class Renderer {
     pos: 1,
     field: 1,
     toast: null,
+    nitro: 1,
+    boosting: false,
   };
   private readonly playerState: PlayerState = (() => {
     // Start centred in a lane, not straddling the double yellow.
@@ -154,6 +163,8 @@ export class Renderer {
   })();
   /** Manual input, written by the app when manual drive is enabled. */
   playerInput: PlayerInput = { throttle: false, brake: false, steer: 0 };
+  /** Nitro bottle (arcade only): live object, mutated in place — QA hook. */
+  readonly nitro: NitroState = createNitro();
   /** Live contact diagnostics (QA hook via window.__cwrContacts).
    *  Stable object, mutated in place so the window reference stays live. */
   /** Player screen rect in logical px (QA hook via window.__cwrPlayerRect). */
@@ -167,6 +178,12 @@ export class Renderer {
     relNearest: 0,
     latNearest: 0,
   };
+
+  /** Nitro input edge (app: held N/Shift key or the bottle button). */
+  setNitroHeld(held: boolean): void {
+    if (this.settings.mode !== 'arcade') return;
+    setNitroHeldState(this.nitro, held);
+  }
 
   /** Current player speed, world units per second (arcade world speed). */
   get playerSpeed(): number {
@@ -206,6 +223,8 @@ export class Renderer {
       camX: 0,
       darkness: 0,
       rect: this.playerRect,
+      flame: 0,
+      flameT: 0,
     };
     this.hud = new Hud(this.params.width, this.params.height, this.courseRoute.map);
     const records = loadRecords();
@@ -323,6 +342,9 @@ export class Renderer {
     if (s.mode !== prev.mode) {
       this.lapsResetPending = true;
       this.regridPending = true;
+      // A held nitro input must not survive the mode switch: the screensaver
+      // has no bottle, and returning to arcade must not auto-boost.
+      setNitroHeldState(this.nitro, false);
       this.fleet = this.buildFleet();
     }
     this.hud?.setVisibility(s.hudSpeedo, s.hudTacho, s.hudMap);
@@ -436,6 +458,8 @@ export class Renderer {
     if (arcade) {
       const segLen = this.route.segmentLength;
       const nSeg = this.route.segmentCount;
+      // Nitro burns on the fixed step: drain/refill are frame-rate proof.
+      const boosting = updateNitro(this.nitro, dt);
       const ahead: TrafficSample[] = [];
       // Leaders are measured from the player's NOSE, not the camera: a
       // car between camera and nose (e.g. a grid rival falling back) must
@@ -453,7 +477,9 @@ export class Renderer {
         curveAt: (pos) =>
           this.route.curves[wrapMod(Math.floor(pos / segLen), nSeg)],
         traffic: ahead,
-        cruise: SPEED.baseUnitsPerSecond * this.settings.speedMultiplier,
+        cruise: SPEED.baseUnitsPerSecond *
+          this.settings.speedMultiplier *
+          (boosting ? NITRO_MULT : 1),
         manual: this.settings.manualDrive,
         race: true,
       });
@@ -528,6 +554,13 @@ export class Renderer {
     if (this.courseToastT > 0) {
       this.courseToastT = Math.max(0, this.courseToastT - dt);
     }
+    // Nitro flame ramp (visual only; frozen with dt=0 so paused captures
+    // stay deterministic). Screensaver never ramps: no bottle exists there.
+    const flameTarget = arcade && this.nitro.active ? 1 : 0;
+    this.nitro.flame += (flameTarget - this.nitro.flame) * Math.min(1, 6 * dt);
+    if (this.nitro.flame < 0.002) this.nitro.flame = 0;
+    this.playerPaint.flame = this.nitro.flame;
+    this.playerPaint.flameT = this.nitro.t;
     // Pending re-anchor (mode/course switch, QA `?dist=`) runs *before*
     // the sim step: after a course swap the lap tracker must never see a
     // step against the stale route length.
@@ -735,6 +768,8 @@ export class Renderer {
         this.courseToastT > 0
           ? `NOW ENTERING ${course.name.toUpperCase()}`
           : null;
+      s.nitro = this.nitro.charge;
+      s.boosting = this.nitro.active;
       const race = racePosition(travelDistance + PLAYER_Z, this.rivals);
       s.pos = race.pos;
       s.field = race.field;

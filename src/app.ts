@@ -44,6 +44,10 @@ export class ChillwaveApp {
   private lastRenderTime = 0;
   private fpsEma = 60;
   private readonly keysDown = new Set<string>();
+  // Nitro bottle button (arcade only): hold to boost.
+  private nitroBtn: HTMLButtonElement | null = null;
+  private nitroFill: HTMLElement | null = null;
+  private lastNitroFill = -1;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -139,6 +143,32 @@ document.body.classList.toggle('crt', this.settings.crt);
 
   mount(): void {
     document.body.append(this.panel.el, this.debug.el);
+    // Nitro bottle button: pointer hold mirrors the N/Shift keys. Arcade
+    // only — hidden (and cleared) outside it so the screensaver view and
+    // its identity gate stay untouched.
+    const btn = document.createElement('button');
+    btn.id = 'nitro-btn';
+    btn.type = 'button';
+    btn.hidden = true;
+    btn.setAttribute('aria-label', 'Nitro boost — hold to fire');
+    btn.title = 'Hold for nitro (or N / Shift)';
+    const fill = document.createElement('span');
+    fill.className = 'nitro-fill';
+    fill.style.height = '100%';
+    btn.append(fill);
+    const release = (): void => this.renderer.setNitroHeld(false);
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      btn.setPointerCapture(e.pointerId);
+      this.renderer.setNitroHeld(true);
+    });
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('lostpointercapture', release);
+    document.body.append(btn);
+    this.nitroBtn = btn;
+    this.nitroFill = fill;
+    this.syncNitroUi();
     this.fitCanvas();
 
     window.addEventListener('resize', this.fitCanvas);
@@ -159,6 +189,8 @@ document.body.classList.toggle('crt', this.settings.crt);
       this.renderer.lastContact;
     (window as unknown as { __cwrPlayerRect?: unknown }).__cwrPlayerRect =
       this.renderer.playerRect;
+    (window as unknown as { __cwrNitro?: unknown }).__cwrNitro =
+      this.renderer.nitro;
     (window as unknown as { __cwrLaps?: unknown }).__cwrLaps = this.renderer.lapTracker;
     (window as unknown as { __cwrHud?: unknown }).__cwrHud = this.renderer.hudState;
   }
@@ -178,7 +210,16 @@ document.body.classList.toggle('crt', this.settings.crt);
     }
     this.renderer.applySettings(this.settings);
     this.panel.sync(this.settings, this.paused);
+    this.syncNitroUi();
     document.body.classList.toggle('crt', this.settings.crt);
+  }
+
+  /** Bottle button visibility + held-state hygiene across mode switches. */
+  private syncNitroUi(): void {
+    if (!this.nitroBtn) return;
+    const show = this.settings.mode === 'arcade';
+    this.nitroBtn.hidden = !show;
+    if (!show) this.renderer.setNitroHeld(false);
   }
 
   private restoreDefaults(): void {
@@ -190,6 +231,7 @@ document.body.classList.toggle('crt', this.settings.crt);
     this.clock.mode = DEFAULT_SETTINGS.clockMode;
     this.renderer.applySettings(this.settings);
     this.panel.sync(this.settings, this.paused);
+    this.syncNitroUi();
     document.body.classList.toggle('crt', this.settings.crt);
   }
 
@@ -206,6 +248,15 @@ document.body.classList.toggle('crt', this.settings.crt);
       e.preventDefault();
       this.keysDown.add(key);
       this.updateDriveInput();
+    }
+    // Nitro: hold N or Shift (arcade only; the bottle button is the pointer
+    // path). Held state lives in the renderer, so a mode switch clears it.
+    if (
+      this.settings.mode === 'arcade' &&
+      (key === 'shift' || key === 'n') &&
+      !this.isInteractiveTarget(e)
+    ) {
+      this.renderer.setNitroHeld(true);
     }
     if (e.code === 'Space') {
       if (this.isInteractiveTarget(e)) return; // let controls keep Space semantics
@@ -262,6 +313,7 @@ document.body.classList.toggle('crt', this.settings.crt);
 
   private onKeyUp = (e: KeyboardEvent): void => {
     const key = e.key.toLowerCase();
+    if (key === 'shift' || key === 'n') this.renderer.setNitroHeld(false);
     if (this.keysDown.delete(key)) this.updateDriveInput();
   };
 
@@ -384,6 +436,16 @@ document.body.classList.toggle('crt', this.settings.crt);
       const top = SPEED.baseUnitsPerSecond * this.settings.speedMultiplier * 1.25;
       const norm = Math.min(1, Math.max(0, this.renderer.playerSpeed / top));
       this.engine.update(norm, norm, !this.paused && !this.photoMode);
+    }
+
+    // Bottle button charge readout (DOM, cheap: only on visible change).
+    if (this.nitroFill && this.nitroBtn) {
+      const charge = this.renderer.nitro.charge;
+      if (Math.abs(charge - this.lastNitroFill) > 0.005) {
+        this.lastNitroFill = charge;
+        this.nitroFill.style.height = `${Math.round(charge * 100)}%`;
+      }
+      this.nitroBtn.classList.toggle('boosting', this.renderer.nitro.active);
     }
 
     this.renderer.render(this.ctx, this.travelDistance, this.clock.minutes, this.paused ? 0 : dt);

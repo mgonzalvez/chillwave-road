@@ -192,3 +192,42 @@ body.photo #settings-panel,
 body.photo #debug-overlay {
   display: none !important;
 }
+
+/* Nitro bottle button (arcade only): hold to boost. */
+#nitro-btn {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 12;
+  width: 34px;
+  height: 62px;
+  padding: 0;
+  border: 2px solid #3a4152;
+  border-radius: 8px 8px 10px 10px;
+  background: rgba(10, 14, 22, 0.72);
+  cursor: pointer;
+  overflow: hidden;
+  touch-action: none;
+}
+#nitro-btn[hidden] {
+  display: none;
+}
+#nitro-btn .nitro-fill {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 3px;
+  border-radius: 4px;
+  background: linear-gradient(#ffd27a, #ff8a3c);
+}
+#nitro-btn.boosting {
+  border-color: #7ef0ff;
+  box-shadow: 0 0 12px rgba(126, 240, 255, 0.55);
+}
+#nitro-btn.boosting .nitro-fill {
+  background: linear-gradient(#7ef0ff, #3cc8ff);
+}
+/* Photo mode: clean frame — the bottle goes with the rest of the UI. */
+body.photo #nitro-btn {
+  display: none !important;
+}

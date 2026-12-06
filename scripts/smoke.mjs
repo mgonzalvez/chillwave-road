@@ -358,6 +358,29 @@ try {
   const rot1 = await page.evaluate(() => window.__cwrHud);
   check('rotation: lap seam advances the track', !!rot1 && rot1.courseId !== rot0.courseId && rot1.lap === 1, JSON.stringify({ before: rot0?.courseId, after: rot1?.courseId, lap: rot1?.lap }));
 
+  // ---- Nitro (arcade only): hold fires the bottle, drains, refills ----
+  await page.goto(`http://127.0.0.1:${PORT}/?mode=arcade&clock=fixed&time=12:00`, { waitUntil: 'load' });
+  await page.waitForTimeout(400);
+  const nitroVisible = await page.$eval('#nitro-btn', (el) => el.hidden);
+  check('nitro: bottle button visible in arcade', nitroVisible === false);
+  // Relative gate: same warm-up without nitro, then with — the persisted
+  // speed multiplier makes absolute kph thresholds meaningless.
+  await page.waitForTimeout(2100);
+  const kphBase = await page.evaluate(() => window.__cwrHud.kph);
+  await page.keyboard.down('n');
+  await page.waitForTimeout(2500);
+  const n1 = await page.evaluate(() => ({ ...window.__cwrNitro, kph: window.__cwrHud.kph }));
+  await page.keyboard.up('n');
+  check('nitro: hold fires + drains', n1.active === true && n1.charge < 0.95, JSON.stringify(n1));
+  check('nitro: boost out-accelerates cruise', n1.kph > kphBase * 1.15, `base=${kphBase} boost=${n1.kph}`);
+  await page.waitForTimeout(1200);
+  const n2 = await page.evaluate(() => window.__cwrNitro);
+  check('nitro: release cuts + refills', n2.active === false && n2.charge > n1.charge, JSON.stringify({ before: +n1.charge.toFixed(3), after: +n2.charge.toFixed(3) }));
+  await page.goto(`http://127.0.0.1:${PORT}/?mode=screensaver&clock=fixed&time=12:00`, { waitUntil: 'load' });
+  await page.waitForTimeout(400);
+  const nitroHiddenSS = await page.$eval('#nitro-btn', (el) => el.hidden);
+  check('nitro: bottle hidden in screensaver', nitroHiddenSS === true);
+
   // Course select persists and changes the route.
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
   await page.keyboard.press('s');

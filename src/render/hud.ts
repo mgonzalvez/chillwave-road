@@ -74,6 +74,10 @@ export interface HudState {
   field: number;
   /** Transient centred banner (e.g. track rotation), null = none. */
   toast: string | null;
+  /** Nitro bottle charge 0..1 (arcade only). */
+  nitro: number;
+  /** True while the nitro boost is live. */
+  boosting: boolean;
 }
 
 const PANEL_BG = '#0a0e16';
@@ -158,6 +162,33 @@ export class Hud {
     if (this.showTacho) this.paintTacho(s);
     this.paintLapStrip(s);
     this.paintToast(s);
+    this.paintNitro(s);
+  }
+
+  /** Nitro bottle gauge: label + horizontal charge bar, bottom centre. */
+  private paintNitro(s: HudState): void {
+    const ctx = this.ctx;
+    const label = 'NITRO';
+    const lw = textWidth(label);
+    const barW = 64;
+    const gap = 5;
+    const x = Math.round((this.width - (lw + gap + barW)) / 2);
+    const y = this.height - 15;
+    drawText(ctx, x, y + 2, label, s.boosting ? '#7ef0ff' : PANEL_FG);
+    const bx = x + lw + gap;
+    this.panel(bx - 2, y - 2, barW + 4, 12);
+    const fillW = Math.round((barW - 2) * Math.min(1, Math.max(0, s.nitro)));
+    ctx.fillStyle = s.boosting
+      ? '#7ef0ff'
+      : s.nitro >= 0.12
+        ? '#ffd27a'
+        : '#ff5a4a';
+    ctx.fillRect(bx, y, fillW, 8);
+    // Segment ticks so the bar reads as a bottle, not a progress bar.
+    ctx.fillStyle = PANEL_BG;
+    for (let i = 1; i < 4; i++) {
+      ctx.fillRect(bx + Math.round((barW / 4) * i), y, 1, 8);
+    }
   }
 
   /** Transient centred banner over everything (track rotation). */
