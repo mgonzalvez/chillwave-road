@@ -21,8 +21,16 @@ import { clamp, wrapMod } from '../math/interpolation';
 import { PLAYER_Z, type PlayerState } from './carPhysics';
 import { PLAYER_WORLD_W, VEHICLE_WORLD_W } from '../world/carSizes';
 
-/** Longitudinal contact half-range in world units. */
-export const CONTACT_LONG = 460;
+import { PLAYER_WORLD_L, VEHICLE_WORLD_L } from '../world/carSizes';
+
+/**
+ * Longitudinal contact half-range for a vehicle class (backlog #5): the
+ * summed half-lengths of the player and that class, so a van's bumper
+ * contacts earlier than a hatchback's instead of sharing one fixed band.
+ */
+export function contactBand(cls: number): number {
+  return (VEHICLE_WORLD_L[cls] + PLAYER_WORLD_L) / 2;
+}
 /** Lateral overlap forgiveness (combined half-widths × this). */
 export const LATERAL_FORGIVE = 0.85;
 /** Lateral push-out rate while overlapping, in road-half-widths per second.
@@ -67,7 +75,8 @@ export function resolvePlayerContacts(
     if (rel > routeLength / 2) continue; // behind: traffic sim owns that gap
     const vHalf = ((VEHICLE_WORLD_W[v.cls] + PLAYER_WORLD_W) / 2) * LATERAL_FORGIVE;
     const latDiff = (state.lateral - v.laneOff) * roadHalfWidth;
-    const inRearBand = rel > 0 && rel < CONTACT_LONG;
+    const band = contactBand(v.cls);
+    const inRearBand = rel > 0 && rel < band;
 
     // A vehicle in the rear band and mostly inside our own lane band is a
     // lead: rear contact owns it (speed clamp), never a side swipe.
@@ -77,7 +86,7 @@ export function resolvePlayerContacts(
     }
 
     // ---- side contact: lateral overlap alongside or clipping ----
-    if (rel > -CONTACT_LONG && rel < CONTACT_LONG) {
+    if (rel > -band && rel < band) {
       const overlap = vHalf - Math.abs(latDiff);
       if (overlap > 0 && (!bestSide || overlap > bestSide.overlap)) {
         bestSide = { overlap, v, dir: latDiff >= 0 ? 1 : -1 };

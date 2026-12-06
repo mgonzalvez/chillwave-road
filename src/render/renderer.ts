@@ -53,6 +53,7 @@ import {
   type VehicleSprite,
 } from './vehicles';
 import { createLapTracker, updateLaps, type LapTracker } from '../sim/laps';
+import { createStepper, SIM_STEP, type Stepper } from '../sim/timestep';
 import { buildCourse, courseById, type CourseRoute } from '../world/courses';
 import { Hud, gearFor, speedToKph, type HudState } from './hud';
 import {
@@ -120,6 +121,7 @@ export class Renderer {
   readonly lapTracker: LapTracker;
   private bestLapSaved = Number.POSITIVE_INFINITY; // ∞ = nothing persisted yet
   private lapsResetPending = false;
+  private readonly stepper: Stepper = createStepper();
   /** Live HUD diagnostics (QA hook via window.__cwrHud). */
   readonly hudState = { drawn: false, kph: 0, lap: 1, pos: 1, field: 1 };
   private readonly hudScratch: HudState = {
@@ -348,82 +350,96 @@ export class Renderer {
     return this.lastCityShift;
   }
 
+  /**
+   * One fixed-timestep simulation step: traffic AI, player physics,
+   * contacts and laps. `camZ` is the camera's loop position for this frame
+   * (kinematic travelDistance advances in the app, not here).
+   */
+  private stepSim(dt: number, camZ: number, travelDistance: number, arcade: boolean): void {
+    updateTraffic(this.fleet, dt, this.route.length, {
+      rng: this.trafficRng,
+      camZ,
+      limit: ROAD.drawDistance * this.route.segmentLength,
+      player: arcade
+        ? {
+            pos: camZ + PLAYER_Z,
+            speed: this.playerState.speed,
+            laneOff: this.playerState.lateral,
+          }
+        : undefined,
+    });
+    if (arcade) {
+      const segLen = this.route.segmentLength;
+      const nSeg = this.route.segmentCount;
+      const ahead: TrafficSample[] = [];
+      // Leaders are measured from the player's NOSE, not the camera: a
+      // car between camera and nose (e.g. a grid rival falling back) must
+      // not be treated as a leader, or player-matches-leader and
+      // phantom-leader-matches-player spiral both speeds to zero.
+      const noseZ = camZ + PLAYER_Z;
+      for (const v of this.fleet) {
+        const rel = wrapMod(v.pos - noseZ, this.route.length);
+        if (rel < 12000) ahead.push({ rel, lane: v.lane, speed: v.speed, laneOff: v.laneOff });
+      }
+      ahead.sort((a, b) => a.rel - b.rel);
+      updatePlayer(this.playerState, dt, this.playerInput, {
+        routeLength: this.route.length,
+        laneOffsets: LANE_OFFSETS,
+        curveAt: (pos) =>
+          this.route.curves[wrapMod(Math.floor(pos / segLen), nSeg)],
+        traffic: ahead,
+        cruise: SPEED.baseUnitsPerSecond * this.settings.speedMultiplier,
+        manual: this.settings.manualDrive,
+      });
+      const out = resolvePlayerContacts(
+        this.playerState,
+        this.fleet,
+        camZ,
+        this.route.length,
+        this.params.roadHalfWidth,
+        dt,
+      );
+      this.lastContact.rear = out.rear;
+      this.lastContact.side = out.side;
+      if (out.rear || out.side) this.lastContact.count += 1;
+      this.lastContact.lateral = this.playerState.lateral;
+      this.lastContact.speed = this.playerState.speed;
+      // Nearest vehicle ahead, for QA of contact geometry.
+      let best = Infinity;
+      let relN = 0;
+      let latN = 0;
+      for (const v of this.fleet) {
+        const rel = wrapMod(v.pos - (camZ + PLAYER_Z), this.route.length);
+        if (rel > 0 && rel < 12000 && rel < best) {
+          best = rel;
+          relN = rel;
+          latN = (this.playerState.lateral - v.laneOff) * this.params.roadHalfWidth;
+        }
+      }
+      this.lastContact.relNearest = relN;
+      this.lastContact.latNearest = latN;
+      updateLaps(this.lapTracker, travelDistance, dt);
+      if (
+        this.lapTracker.bestLap !== null &&
+        this.lapTracker.bestLap < this.bestLapSaved
+      ) {
+        this.bestLapSaved = this.lapTracker.bestLap;
+        saveRecords({ bestLapSeconds: this.bestLapSaved });
+      }
+    }
+  }
+
   render(ctx: CanvasRenderingContext2D, travelDistance: number, minutes: number, dt: number): void {
     const { width, height, horizonY } = this.params;
     const palette = paletteAt(minutes);
     const camZ = scenePosition(travelDistance, this.route);
     const arcade = this.settings.mode === 'arcade';
+    // Fixed-timestep sim (backlog #4): physics integrates at 120 Hz
+    // regardless of render rate; the carry lives in the stepper.
     if (dt > 0) {
-      updateTraffic(this.fleet, dt, this.route.length, {
-        rng: this.trafficRng,
-        camZ,
-        limit: ROAD.drawDistance * this.route.segmentLength,
-        player: arcade
-          ? {
-              pos: camZ + PLAYER_Z,
-              speed: this.playerState.speed,
-              laneOff: this.playerState.lateral,
-            }
-          : undefined,
-      });
-      if (arcade) {
-        const segLen = this.route.segmentLength;
-        const nSeg = this.route.segmentCount;
-        const ahead: TrafficSample[] = [];
-        // Leaders are measured from the player's NOSE, not the camera: a
-        // car between camera and nose (e.g. a grid rival falling back) must
-        // not be treated as a leader, or player-matches-leader and
-        // phantom-leader-matches-player spiral both speeds to zero.
-        const noseZ = camZ + PLAYER_Z;
-        for (const v of this.fleet) {
-          const rel = wrapMod(v.pos - noseZ, this.route.length);
-          if (rel < 12000) ahead.push({ rel, lane: v.lane, speed: v.speed, laneOff: v.laneOff });
-        }
-        ahead.sort((a, b) => a.rel - b.rel);
-        updatePlayer(this.playerState, dt, this.playerInput, {
-          routeLength: this.route.length,
-          laneOffsets: LANE_OFFSETS,
-          curveAt: (pos) =>
-            this.route.curves[wrapMod(Math.floor(pos / segLen), nSeg)],
-          traffic: ahead,
-          cruise: SPEED.baseUnitsPerSecond * this.settings.speedMultiplier,
-          manual: this.settings.manualDrive,
-        });
-        const out = resolvePlayerContacts(
-          this.playerState,
-          this.fleet,
-          camZ,
-          this.route.length,
-          this.params.roadHalfWidth,
-          dt,
-        );
-        this.lastContact.rear = out.rear;
-        this.lastContact.side = out.side;
-        if (out.rear || out.side) this.lastContact.count += 1;
-        this.lastContact.lateral = this.playerState.lateral;
-        this.lastContact.speed = this.playerState.speed;
-        // Nearest vehicle ahead, for QA of contact geometry.
-        let best = Infinity;
-        let relN = 0;
-        let latN = 0;
-        for (const v of this.fleet) {
-          const rel = wrapMod(v.pos - (camZ + PLAYER_Z), this.route.length);
-          if (rel > 0 && rel < 12000 && rel < best) {
-            best = rel;
-            relN = rel;
-            latN = (this.playerState.lateral - v.laneOff) * this.params.roadHalfWidth;
-          }
-        }
-        this.lastContact.relNearest = relN;
-        this.lastContact.latNearest = latN;
-        updateLaps(this.lapTracker, travelDistance, dt);
-        if (
-          this.lapTracker.bestLap !== null &&
-          this.lapTracker.bestLap < this.bestLapSaved
-        ) {
-          this.bestLapSaved = this.lapTracker.bestLap;
-          saveRecords({ bestLapSeconds: this.bestLapSaved });
-        }
+      const steps = this.stepper.advance(dt);
+      for (let i = 0; i < steps; i++) {
+        this.stepSim(SIM_STEP, camZ, travelDistance, arcade);
       }
     }
     const camY = PROJECTION.cameraHeight + elevationAt(this.route, camZ);

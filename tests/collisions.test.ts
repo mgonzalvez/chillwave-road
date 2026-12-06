@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CONTACT_LONG,
+  contactBand,
   resolvePlayerContacts,
 } from '../src/sim/collisions';
 import { createPlayerState, updatePlayer, PLAYER_Z, type PlayerEnv } from '../src/sim/carPhysics';
@@ -204,15 +204,29 @@ describe('contact geometry', () => {
     expect(s.bump.mag).toBe(1);
   });
 
-  it('rear contact range is CONTACT_LONG', () => {
+  it('rear contact range is per-class (summed half-lengths)', () => {
     const s = createPlayerState(2);
     s.lateral = LANE_OFFSETS[2];
     s.speed = 5000;
-    const vehicles = [
-      { pos: PLAYER_Z + CONTACT_LONG + 500, cls: 0, laneOff: LANE_OFFSETS[2], speed: 100 },
+    // Just outside the sedan band: no rear contact.
+    const sedanBand = contactBand(0);
+    const outside = [
+      { pos: PLAYER_Z + sedanBand + 500, cls: 0, laneOff: LANE_OFFSETS[2], speed: 100 },
     ];
-    resolvePlayerContacts(s, vehicles, 0, LOOP, R, DT);
+    resolvePlayerContacts(s, outside, 0, LOOP, R, DT);
     expect(s.braking).toBe(false);
+    // Just inside the VAN band but outside the sedan band: contact (the
+    // fixed 460-unit band could not express this).
+    const vanBand = contactBand(6);
+    expect(vanBand).toBeGreaterThan(sedanBand);
+    const between = [
+      { pos: PLAYER_Z + vanBand - 50, cls: 6, laneOff: LANE_OFFSETS[2], speed: 100 },
+    ];
+    const s2 = createPlayerState(2);
+    s2.lateral = LANE_OFFSETS[2];
+    s2.speed = 5000;
+    resolvePlayerContacts(s2, between, 0, LOOP, R, DT);
+    expect(s2.braking).toBe(true);
   });
 });
 

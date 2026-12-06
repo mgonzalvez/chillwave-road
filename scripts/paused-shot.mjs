@@ -29,7 +29,10 @@ function findHeadlessShell() {
   throw new Error('chrome-headless-shell not found');
 }
 
-const PORT = 4181;
+// Random port per run: a stale preview server holding a fixed port would
+// silently answer and the capture would come from an old dist (this bit us
+// once: a "regression" that was really a week-old server).
+const PORT = 4181 + Math.floor(Math.random() * 400);
 mkdirSync(join(out, '..'), { recursive: true });
 const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
 const cleanup = () => { try { server.kill('SIGTERM'); } catch {} };
