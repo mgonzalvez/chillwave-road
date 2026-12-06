@@ -61,7 +61,12 @@ QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`.
    glass with a reflection streak, bumper + plate, arched wheels with hubs,
    and class personality (spoiler, bed cavity, door split, rails). World size
    = sprite pixels × per-class scale so pixels stay square; night variants
-   darken the body and light the taillights (player included).
+   darken the body and light the taillights (player included). Screen width
+   scales with `halfW` (the road's horizontal projection scale) for traffic
+   AND player — deriving traffic width from `halfH` made every traffic car
+   1.78× narrower than the player at equal depth. Sizes are lane-realistic
+   (sedan 280 units in a 470-unit lane ≈ 60% fill); the player matches a
+   sedan's footprint with its own design.
 10. **Player-car physics are pure** (`src/sim/carPhysics.ts`): renderer owns
    state, app owns manual input, module owns rules. Autopilot matches a
    *close* leader's speed only (<2200 units); lane-change triggers compare
@@ -69,13 +74,17 @@ QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`.
    range deadlocks the blocked test and the car never changes lanes.
 11. **Bump physics** (`src/sim/collisions.ts`): rear contact = rear band AND
    mostly inside the player's lane band (speed clamps to the leader, brake
-   lights stay lit); everything else with lateral overlap is a side swipe
-   (grip-limited nudge + 15% speed loss). Side resolves first and owns the
-   0.6 s contact cooldown, so a swipe is never eaten by a simultaneous rear
-   clamp. Traffic sees the player as a phantom leader (`updateTraffic` opts)
-   and brakes or changes lane instead of stacking. Arcade mode drives the
-   world with the player car: `app.ts` advances travelDistance by
-   `renderer.playerSpeed`, so manual throttle/brake actually move the road.
+   lights stay lit); everything else with lateral overlap is a side scrape.
+   The side push-out is **continuous** (SIDE_PUSH_RATE, rate-limited per
+   frame) so steering into a car nudges you clear in ~0.2 s and keeps pushing
+   you out — a cooldown-gated nudge let the player ghost through for the rest
+   of the cooldown. The 0.6 s cooldown gates only the speed penalty + bump
+   impulse. Traffic sees the player as a phantom leader (`updateTraffic`
+   opts) and brakes or changes lane instead of stacking. Arcade mode drives
+   the world with the player car: `app.ts` advances travelDistance by
+   `renderer.playerSpeed`. STEER_RATE is 0.9 lateral/s: a tap changes lane,
+   holding does not pin the car to the shoulder. QA: `window.__cwrContacts`
+   (rear/side/count/lateral/speed/nearest rel+lat, mutated in place).
 12. **Chase cam**: camera pans 80% of the player's lateral offset
    (`camX = lateral * roadHalfWidth * 0.8` into `paintSegmentRows`); the
    sprite keeps the remaining 20%. PLAYER_Z must project the car above the

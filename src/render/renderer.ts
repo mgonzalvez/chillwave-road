@@ -82,9 +82,25 @@ export class Renderer {
   private readonly vehicleSprites: VehicleSprite[][];
   private readonly buckets: TrafficVehicle[][] = [];
   private readonly playerSprites = buildPlayerSprites();
-  private readonly playerState: PlayerState = createPlayerState(2);
+  private readonly playerState: PlayerState = (() => {
+    // Start centred in a lane, not straddling the double yellow.
+    const s = createPlayerState(2);
+    s.lateral = LANE_OFFSETS[2];
+    return s;
+  })();
   /** Manual input, written by the app when manual drive is enabled. */
   playerInput: PlayerInput = { throttle: false, brake: false, steer: 0 };
+  /** Live contact diagnostics (QA hook via window.__cwrContacts).
+   *  Stable object, mutated in place so the window reference stays live. */
+  readonly lastContact = {
+    rear: false,
+    side: false,
+    count: 0,
+    lateral: 0,
+    speed: 0,
+    relNearest: 0,
+    latNearest: 0,
+  };
 
   /** Current player speed, world units per second (arcade world speed). */
   get playerSpeed(): number {
@@ -265,7 +281,7 @@ export class Renderer {
           cruise: SPEED.baseUnitsPerSecond * this.settings.speedMultiplier,
           manual: this.settings.manualDrive,
         });
-        resolvePlayerContacts(
+        const out = resolvePlayerContacts(
           this.playerState,
           this.traffic,
           camZ,
@@ -273,6 +289,25 @@ export class Renderer {
           this.params.roadHalfWidth,
           dt,
         );
+        this.lastContact.rear = out.rear;
+        this.lastContact.side = out.side;
+        if (out.rear || out.side) this.lastContact.count += 1;
+        this.lastContact.lateral = this.playerState.lateral;
+        this.lastContact.speed = this.playerState.speed;
+        // Nearest vehicle ahead, for QA of contact geometry.
+        let best = Infinity;
+        let relN = 0;
+        let latN = 0;
+        for (const v of this.traffic) {
+          const rel = wrapMod(v.pos - (camZ + PLAYER_Z), this.route.length);
+          if (rel > 0 && rel < 12000 && rel < best) {
+            best = rel;
+            relN = rel;
+            latN = (this.playerState.lateral - v.laneOff) * this.params.roadHalfWidth;
+          }
+        }
+        this.lastContact.relNearest = relN;
+        this.lastContact.latNearest = latN;
       }
     }
     const camY = PROJECTION.cameraHeight + elevationAt(this.route, camZ);
@@ -522,11 +557,13 @@ export class Renderer {
       const cx =
         p.width / 2 - x * scale * halfW + v.laneOff * p.roadHalfWidth * scale * halfW;
 
-      const rawH = sprite.worldH * scale * halfH;
       // LOD clamp: distant cars keep a readable minimum size instead of
       // vanishing into sub-pixel specks long before the draw distance.
-      const drawH = Math.max(2, rawH);
-      const screenW = Math.max(1, Math.round(drawH * (sprite.worldW / sprite.worldH)));
+      // Width scales with halfW (the road's horizontal scale) so cars stay
+      // lane-proportionate at every depth.
+      const s = Math.max(scale, 2 / (sprite.worldH * halfH));
+      const drawH = sprite.worldH * s * halfH;
+      const screenW = Math.max(1, Math.round(sprite.worldW * s * halfW));
       const h = Math.max(1, Math.round(drawH));
       const sx = Math.round(cx - screenW / 2);
       const sy = Math.round(y - h);

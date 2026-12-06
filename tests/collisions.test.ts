@@ -6,7 +6,7 @@ import {
 import { createPlayerState, updatePlayer, PLAYER_Z, type PlayerEnv } from '../src/sim/carPhysics';
 import { createTraffic, seedPositions, updateTraffic } from '../src/world/traffic';
 import { LANE_OFFSETS } from '../src/world/traffic';
-import { VEHICLE_WORLD_W } from '../src/world/carSizes';
+import { PLAYER_WORLD_W, VEHICLE_WORLD_W } from '../src/world/carSizes';
 
 const DT = 0.05;
 const LOOP = 153600;
@@ -67,16 +67,31 @@ describe('rear contact', () => {
 describe('side contact', () => {
   it('pushes the player away from an overlapping vehicle', () => {
     const s = createPlayerState(1);
-    s.lateral = 0; // mid-lane-change between lane 1 and 2
+    s.lateral = 0.07; // clipping lane 2 from the side (scrape band)
     s.speed = 5000;
     const vehicles = [
       { pos: PLAYER_Z + 200, cls: 0, laneOff: LANE_OFFSETS[2], speed: 3000 },
     ];
     resolvePlayerContacts(s, vehicles, 0, LOOP, R, DT);
-    expect(s.lateral).toBeLessThan(-0.05); // pushed away from lane 2
+    expect(s.lateral).toBeLessThan(0.03); // pushed away from lane 2
     expect(s.speed).toBeLessThan(5000 * 0.9);
     expect(s.bump.mag).toBe(1);
     expect(s.bump.dir).toBe(-1);
+  });
+
+  it('clears the overlap instead of letting the player sink in', () => {
+    const s = createPlayerState(1);
+    s.lateral = 0.07; // clipping lane 2
+    s.speed = 5000;
+    const vehicles = [
+      { pos: PLAYER_Z + 200, cls: 0, laneOff: LANE_OFFSETS[2], speed: 3000 },
+    ];
+    for (let t = 0; t < 20 * DT; t += DT) {
+      resolvePlayerContacts(s, vehicles, 0, LOOP, R, DT);
+    }
+    // overlap gone: pushed clear of the half-width band, then at rest
+    expect(s.lateral).toBeLessThan(0.02);
+    expect(s.lateral).toBeGreaterThan(-0.1);
   });
 
   it('ignores vehicles in a disjoint lane', () => {
@@ -92,19 +107,19 @@ describe('side contact', () => {
     expect(s.bump.mag).toBe(0);
   });
 
-  it('one bump per contact, not spam', () => {
+  it('penalizes a scrape once, not every frame', () => {
     const s = createPlayerState(1);
-    s.lateral = 0;
+    s.lateral = 0.15;
     s.speed = 5000;
     const vehicles = [
       { pos: PLAYER_Z + 200, cls: 0, laneOff: LANE_OFFSETS[2], speed: 3000 },
     ];
     resolvePlayerContacts(s, vehicles, 0, LOOP, R, DT);
-    const latAfterFirst = s.lateral;
+    const speedAfterFirst = s.speed;
     for (let t = 0; t < 10 * DT; t += DT) {
       resolvePlayerContacts(s, vehicles, 0, LOOP, R, DT);
     }
-    expect(s.lateral).toBe(latAfterFirst); // cooldown holds, no re-trigger
+    expect(s.speed).toBe(speedAfterFirst); // no second penalty inside cooldown
   });
 });
 
@@ -181,7 +196,7 @@ describe('contact geometry', () => {
     const s = createPlayerState(1);
     s.lateral = 0;
     s.speed = 5000;
-    const half = ((VEHICLE_WORLD_W[0] + 456) / 2) * 0.85;
+    const half = ((VEHICLE_WORLD_W[0] + PLAYER_WORLD_W) / 2) * 0.85;
     const vehicles = [
       { pos: PLAYER_Z + 100, cls: 0, laneOff: half / R - 10 / R, speed: 3000 },
     ];

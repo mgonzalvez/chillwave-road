@@ -61,7 +61,7 @@ export interface PlayerEnv {
 }
 
 export const PLAYER_Z = 1500; // chase distance in front of the camera
-export const STEER_RATE = 1.5; // lateral units per second at full steer
+export const STEER_RATE = 0.9; // lateral units per second at full steer
 export const CENTRIFUGAL_K = 2e-9; // lateral push per curve*speed^2
 export const MANUAL_TOP_MULTIPLIER = 1.25;
 

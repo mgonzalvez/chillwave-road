@@ -115,6 +115,8 @@ export class ChillwaveApp {
     // Diagnostics hook: per-frame vehicle screen positions.
     (window as unknown as { __cwrVehicles?: unknown }).__cwrVehicles =
       this.renderer.lastVehiclePositions;
+    (window as unknown as { __cwrContacts?: unknown }).__cwrContacts =
+      this.renderer.lastContact;
   }
 
   // ---------------------------------------------------------------- settings

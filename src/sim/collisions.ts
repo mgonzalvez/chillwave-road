@@ -26,8 +26,9 @@ import { PLAYER_WORLD_W, VEHICLE_WORLD_W } from '../world/carSizes';
 export const CONTACT_LONG = 460;
 /** Lateral overlap forgiveness (combined half-widths × this). */
 export const LATERAL_FORGIVE = 0.85;
-/** Lateral nudge applied on a side swipe, in road-half-width fractions. */
-export const SIDE_NUDGE = 0.1;
+/** Lateral push-out rate while overlapping, in road-half-widths per second.
+ *  Continuous: the overlap must clear, not just nudge once per cooldown. */
+export const SIDE_PUSH_RATE = 1.2;
 /** Speed kept after a side swipe. */
 export const SIDE_SPEED_KEEP = 0.85;
 /** Contact cooldown so a sustained overlap triggers one bump, not spam. */
@@ -89,18 +90,21 @@ export function resolvePlayerContacts(
 
   if (rearLeads.length > 0) outcome.rear = true;
 
-  // Side resolves first and owns the cooldown: a swipe must not be eaten by
-  // a simultaneous rear clamp (and vice versa).
+  // Side resolves first: the overlap clears continuously at a rate-limited
+  // speed (steering into a car nudges you aside within ~0.2 s and keeps
+  // pushing you out), while the speed penalty + bump impulse stay on the
+  // 0.6 s cooldown so a sustained scrape is one event, not spam.
   if (bestSide) {
+    const push = Math.min(SIDE_PUSH_RATE * dt, bestSide.overlap / roadHalfWidth);
+    state.lateral = clamp(state.lateral + bestSide.dir * push, -0.95, 0.95);
+    outcome.side = true;
+    outcome.dir = bestSide.dir;
     if (state.contactCooldown === 0) {
-      state.lateral = clamp(state.lateral + bestSide.dir * SIDE_NUDGE, -0.95, 0.95);
       state.speed *= SIDE_SPEED_KEEP;
       state.bump.mag = 1;
       state.bump.dir = bestSide.dir;
       state.bump.t = 0;
       state.contactCooldown = CONTACT_COOLDOWN;
-      outcome.side = true;
-      outcome.dir = bestSide.dir;
     }
     return outcome;
   }
