@@ -92,6 +92,8 @@ export class Renderer {
   playerInput: PlayerInput = { throttle: false, brake: false, steer: 0 };
   /** Live contact diagnostics (QA hook via window.__cwrContacts).
    *  Stable object, mutated in place so the window reference stays live. */
+  /** Player screen rect in logical px (QA hook via window.__cwrPlayerRect). */
+  readonly playerRect = { x: 0, y: 0, w: 0, h: 0 };
   readonly lastContact = {
     rear: false,
     side: false,
@@ -399,6 +401,11 @@ export class Renderer {
     this.lastVehiclePositions.length = 0;
     // Chase cam: the camera pans partially with the player's lateral offset.
     const camX = arcade ? this.playerState.lateral * this.params.roadHalfWidth * 0.8 : 0;
+    // The player sits PLAYER_Z ahead of the camera: paint it inside the
+    // far→near loop at its own depth bucket so vehicles CLOSER than the
+    // chase distance occlude it (drawing it last made nearer cars vanish
+    // behind its sprite = ghost interpenetration).
+    const kPlayer = Math.floor((PLAYER_Z + frac) / segLen);
     for (let k = n - 1; k >= 0; k--) {
       prevEnd = paintSegmentRows(
         ctx,
@@ -408,8 +415,9 @@ export class Renderer {
       );
       paintSegmentSprites(ctx, this.params, this.sprites, frames[k], lampGlow, palette.lampGlow);
       this.paintTraffic(ctx, k, camZ, camY, palette.lampGlow);
+      if (arcade && k === kPlayer) this.drawPlayer(ctx, camZ, camY, palette.lampGlow);
     }
-    if (arcade) this.drawPlayer(ctx, camZ, camY, palette.lampGlow);
+    if (arcade && kPlayer >= n) this.drawPlayer(ctx, camZ, camY, palette.lampGlow);
   }
 
   /** Draw the player car (arcade mode): chase view, lean frames, brakes. */
@@ -444,6 +452,10 @@ export class Renderer {
         : 0;
     const sx = Math.round(x - screenW / 2 + bumpX);
     const sy = Math.round(y - screenH);
+    this.playerRect.x = sx;
+    this.playerRect.y = sy;
+    this.playerRect.w = screenW;
+    this.playerRect.h = screenH;
 
     const shadowH = Math.max(1, Math.round(screenH * 0.08));
     ctx.globalAlpha = 0.28;

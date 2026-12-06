@@ -128,7 +128,7 @@ export function updatePlayer(
   if (!env.manual && Math.abs(laneOffsets[state.targetLane] - state.lateral) > 0.12) {
     const tgt = laneOffsets[state.targetLane];
     const blocked = env.traffic.some(
-      (t) => t.rel < 6000 && t.rel > -2000 && Math.abs(t.laneOff - tgt) < 0.18,
+      (t) => t.rel < 9000 && t.rel > -5000 && Math.abs(t.laneOff - tgt) < 0.18,
     );
     if (blocked) state.targetLane = nearestLane(state.lateral, laneOffsets);
   }

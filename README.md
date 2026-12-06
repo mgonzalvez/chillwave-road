@@ -117,6 +117,11 @@ node scripts/verify-deploy.mjs
 | `node scripts/endurance.mjs --minutes 3` | long-run stability: monotonic distance (no resets), flat heap, playable fps; captures start/mid/end screenshots |
 | `node scripts/verify-deploy.mjs` | dist loads at root and Pages-style subpath; no external URLs in built assets |
 | `node scripts/shiftcheck.mjs` | skyline parallax stays bounded and seam-continuous across the whole loop |
+| `node scripts/overlap-audit.mjs` | 60 s autopilot + 60 s manual drive: no sustained player/traffic sprite interpenetration (ghosting guard) |
+
+Runtime diagnostics: `window.__cwrVehicles` (vehicle screen rects),
+`window.__cwrContacts` (rear/side contact state + counts),
+`window.__cwrPlayerRect`. Full project status: [docs/STATUS.md](docs/STATUS.md).
 
 ## Gallery
 

@@ -35,6 +35,8 @@ export interface TrafficVehicle {
   pos: number;
   /** Cooldown before another lane change (prevents flicker). */
   changeCooldown: number;
+  /** Lane a change originated from (for in-flight aborts). */
+  changeFrom: number;
 }
 
 export const VEHICLE_CLASSES = 7;
@@ -84,8 +86,9 @@ export function createTraffic(seed: number, count: number, baseSpeed: number): T
       cruise,
       targetSmooth: cruise,
       following: false,
-      pos: rng.range(0, 1), // fraction; scaled by caller via routeLength
+      pos: rng.range(0, 1), // fraction; seedPositions() places real positions
       changeCooldown: 0,
+      changeFrom: lane,
     });
   }
   return out;
@@ -160,6 +163,7 @@ export function updateTraffic(
     for (const dir of [1, -1]) {
       const lane = (v.lane + dir + LANES) % LANES;
       if (laneClear(lane, i)) {
+        v.changeFrom = v.lane;
         v.laneTarget = lane;
         moveBetweenLanes(i, v.lane, lane);
         v.lane = lane;
@@ -230,6 +234,21 @@ export function updateTraffic(
     const step = LANE_LERP * dt;
     v.laneOff = Math.abs(d) <= step ? targetOff : v.laneOff + Math.sign(d) * step;
 
+    // Abort a lane change already in flight if the player occupies the gap
+    // we're sweeping into: laneClear only guards STARTS, and a 1.6/s sweep
+    // into a car's lane would otherwise push-shuffle the player aside.
+    const plNow = opts?.player;
+    if (plNow && Math.abs(v.laneOff - targetOff) > 0.001) {
+      const gapP = wrapMod(plNow.pos - v.pos, routeLength);
+      const alongside = Math.min(gapP, wrapMod(v.pos - plNow.pos, routeLength)) < 3000;
+      if (alongside && Math.abs(targetOff - plNow.laneOff) < 0.2) {
+        moveBetweenLanes(i, v.lane, v.changeFrom);
+        v.lane = v.changeFrom;
+        v.laneTarget = v.changeFrom;
+        v.changeCooldown = 2.5;
+      }
+    }
+
     // Recycle: car-following bunches vehicles into platoons, leaving long
     // empty stretches. Vehicles that fall behind the camera — or sit so far
     // ahead that their sprite is sub-pixel (invisible anyway) — are re-seeded
@@ -258,6 +277,7 @@ export function updateTraffic(
           if (!clash) {
             v.pos = pos;
             v.lane = lane;
+            v.changeFrom = lane;
             v.laneTarget = lane;
             v.laneOff = LANE_OFFSETS[lane];
             v.following = false;

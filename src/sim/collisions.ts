@@ -17,8 +17,7 @@
  * instead of stacking into your bumper.
  */
 
-import { wrapMod } from '../math/interpolation';
-import { clamp } from '../math/interpolation';
+import { clamp, wrapMod } from '../math/interpolation';
 import { PLAYER_Z, type PlayerState } from './carPhysics';
 import { PLAYER_WORLD_W, VEHICLE_WORLD_W } from '../world/carSizes';
 
@@ -28,7 +27,7 @@ export const CONTACT_LONG = 460;
 export const LATERAL_FORGIVE = 0.85;
 /** Lateral push-out rate while overlapping, in road-half-widths per second.
  *  Continuous: the overlap must clear, not just nudge once per cooldown. */
-export const SIDE_PUSH_RATE = 1.2;
+export const SIDE_PUSH_RATE = 2.2;
 /** Speed kept after a side swipe. */
 export const SIDE_SPEED_KEEP = 0.85;
 /** Contact cooldown so a sustained overlap triggers one bump, not spam. */
@@ -59,7 +58,6 @@ export function resolvePlayerContacts(
   state.contactCooldown = Math.max(0, state.contactCooldown - dt);
   const outcome: ContactOutcome = { rear: false, side: false, dir: 0 };
   const playerPos = camZ + PLAYER_Z;
-  const halfSum = ((PLAYER_WORLD_W + 0) / 2) * LATERAL_FORGIVE;
 
   let bestSide: { overlap: number; v: ContactVehicle; dir: -1 | 1 } | null = null;
   const rearLeads: ContactVehicle[] = [];
@@ -68,7 +66,6 @@ export function resolvePlayerContacts(
     const rel = wrapMod(v.pos - playerPos, routeLength);
     if (rel > routeLength / 2) continue; // behind: traffic sim owns that gap
     const vHalf = ((VEHICLE_WORLD_W[v.cls] + PLAYER_WORLD_W) / 2) * LATERAL_FORGIVE;
-    void halfSum;
     const latDiff = (state.lateral - v.laneOff) * roadHalfWidth;
     const inRearBand = rel > 0 && rel < CONTACT_LONG;
 

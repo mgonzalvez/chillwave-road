@@ -117,6 +117,8 @@ export class ChillwaveApp {
       this.renderer.lastVehiclePositions;
     (window as unknown as { __cwrContacts?: unknown }).__cwrContacts =
       this.renderer.lastContact;
+    (window as unknown as { __cwrPlayerRect?: unknown }).__cwrPlayerRect =
+      this.renderer.playerRect;
   }
 
   // ---------------------------------------------------------------- settings
