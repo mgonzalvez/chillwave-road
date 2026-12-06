@@ -53,7 +53,12 @@ nearest-neighbour. Two modes:
   by the course refactor (default road shape differs by design); weather
   defaults to `clear`, so default pixels still match the pre-weather build.
   Capture protocol: `node scripts/paused-shot.mjs --query … --out …`
-  (self-checks the sim is frozen; Space-key baselines are invalid).
+  (self-checks the sim is frozen; Space-key baselines are invalid; the
+  harness picks a random port per run because a stale preview server on a
+  fixed port once produced a phantom regression). When a gate fails,
+  re-capture both sides back-to-back on fresh servers before blaming the
+  code. Current baselines: `shots/gate-baseline-*.png` (captured twice,
+  byte-identical).
 
 ## Collision model (summary)
 

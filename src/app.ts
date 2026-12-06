@@ -196,6 +196,7 @@ export class ChillwaveApp {
       this.togglePanel();
     } else if (e.key === 'Escape') {
       this.panelPinned = false;
+      this.releaseFocus();
       this.hideUi();
     }
   };
@@ -205,7 +206,11 @@ export class ChillwaveApp {
     if (this.panelPinned) {
       this.revealUi();
       this.cancelHide();
+      // Keyboard users land in the panel instead of on a hidden background.
+      const first = this.panel.el.querySelector<HTMLElement>('select, input, button');
+      first?.focus();
     } else {
+      this.releaseFocus();
       this.hideUi();
     }
   }
@@ -248,6 +253,13 @@ export class ChillwaveApp {
     this.revealUi();
     this.scheduleHide();
   };
+
+  /** Return focus to the canvas if the keyboard was inside the panel. */
+  private releaseFocus(): void {
+    if (this.panel.el.contains(document.activeElement)) {
+      this.canvas.focus({ preventScroll: true });
+    }
+  }
 
   private revealUi(): void {
     document.body.classList.add('ui-visible');

@@ -367,6 +367,51 @@ try {
   check('weather: rain streaks change the frame', rainDiff > 50, `px=${rainDiff}`);
   check('weather: fog changes the horizon', fogDiff > 2000, `px=${fogDiff}`);
 
+  // ---- a11y: canvas label + panel focus management ----
+  const canvasLabel = await page.getAttribute('#screen', 'aria-label');
+  check('a11y: canvas has a descriptive label', !!canvasLabel && canvasLabel.length > 20);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('s');
+  await page.waitForTimeout(150);
+  const focusedInPanel = await page.evaluate(() => {
+    const el = document.activeElement;
+    return (
+      !!el &&
+      document.querySelector('#settings-panel')?.contains(el) === true &&
+      ['SELECT', 'INPUT', 'BUTTON'].includes(el.tagName)
+    );
+  });
+  check('a11y: opening the panel moves focus into it', focusedInPanel);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  const focusBack = await page.evaluate(
+    () => document.activeElement === document.querySelector('#screen'),
+  );
+  check('a11y: Escape returns focus to the canvas', focusBack);
+
+  // ---- boot error boundary: no Canvas 2D -> readable fallback, no crash ----
+  const ctx2 = await browser.newContext({ viewport: { width: 800, height: 600 } });
+  const page2 = await ctx2.newPage();
+  const errs2 = [];
+  page2.on('pageerror', (e) => errs2.push(String(e)));
+  await page2.addInitScript(() => {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (id, ...rest) {
+      if (id === '2d') return null;
+      return orig.call(this, id, ...rest);
+    };
+  });
+  await page2.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'load' });
+  await page2.waitForTimeout(400);
+  const bootMsg = await page2.evaluate(() => document.body.textContent || '');
+  check(
+    'boot: missing Canvas 2D shows a readable fallback',
+    /failed to start/i.test(bootMsg),
+    bootMsg.slice(0, 60),
+  );
+  check('boot: fallback does not throw uncaught', errs2.length === 0, errs2.join('; '));
+  await ctx2.close();
+
   check('no page errors', errors.length === 0, errors.join('; '));
 
   await browser.close();
