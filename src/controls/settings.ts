@@ -171,12 +171,13 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
   });
 
   // Atmosphere toggles --------------------------------------------------
-  const toggleKeys = ['stars', 'clouds', 'cityLights', 'crt'] as const;
+  const toggleKeys = ['stars', 'clouds', 'cityLights', 'crt', 'engineAudio'] as const;
   const toggleLabels: Record<(typeof toggleKeys)[number], string> = {
     stars: 'Stars',
     clouds: 'Clouds',
     cityLights: 'City lights',
     crt: 'CRT overlay',
+    engineAudio: 'Engine audio',
   };
   const toggleInputs = {} as Record<(typeof toggleKeys)[number], HTMLInputElement>;
   const checks = document.createElement('div');

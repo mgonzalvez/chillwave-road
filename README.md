@@ -32,7 +32,9 @@ node scripts/smoke.mjs                                          # controls smoke
 
 - **Space** — pause / resume
 - **F** — browser fullscreen (requires a user gesture)
-- **S** — pin the settings panel open; **Esc** — close it
+- **P** — photo mode: clean frame for screenshots (UI hidden, clock frozen)
+- **S** — pin the settings panel open; **Esc** — close it (focus returns to
+  the canvas); the panel's first control takes focus on open
 - **Drive mode** (settings): *Screensaver* keeps the locked v2 road-only
   view; *Arcade* adds the player car. With **Manual drive** checked, arrows /
   W A D steer and throttle; otherwise an autopilot follows the lanes and
@@ -40,7 +42,10 @@ node scripts/smoke.mjs                                          # controls smoke
 - Move the pointer — reveals the settings panel; it auto-hides after ~3 s
   (stays open while the pointer is inside it)
 - `?debug=1` URL parameter — FPS / distance / speed / city-shift / clock overlay
-- `?dist=`, `?time=`, `?clock=`, `?daylen=`, `?mode=arcade|screensaver`, `?paused=1` — QA hooks
+- Engine audio (settings, off by default): procedural hum tracks the car in
+  arcade mode; armed on the first click/keypress per autoplay policy
+- `?dist=`, `?time=`, `?clock=`, `?daylen=`, `?mode=arcade|screensaver`,
+  `?course=`, `?weather=`, `?paused=1` — QA hooks
   (`paused=1` freezes the sim from frame one — the only valid baseline for
   pixel-diff identity gates; see `scripts/paused-shot.mjs`)
 
@@ -177,10 +182,11 @@ best lap, toggleable speedometer / tachometer / route-map inset, and a lap
 strip — all arcade-only. Screensaver mode stays byte-identical (paused
 capture diffed day + night across the Phase 10 boundary).
 
-## Known limitations (Phase 5)
+## Known limitations
 
 - The 1 px yellow centre line reads "stepped" at some distances — inherent
   to pixel rasterisation; revisit if it looks noisy.
-- No PWA manifest / service worker yet (deferred by spec until core works;
-  candidate for Phase 6).
-- Traffic remains out of scope (spec §15 non-goal).
+- PWA ships as manifest + generated icons + service worker (cache-first
+  shell); install needs a secure context and one online load.
+- Broadcast/heli cam and car/plate customisation are deliberate deferrals
+  (see docs/STATUS.md); everything else in the review backlog has landed.

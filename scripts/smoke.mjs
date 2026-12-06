@@ -412,6 +412,45 @@ try {
   check('boot: fallback does not throw uncaught', errs2.length === 0, errs2.join('; '));
   await ctx2.close();
 
+  // ---- photo mode: clean frame, clock frozen ----
+  await page.goto(`http://127.0.0.1:${PORT}/?mode=arcade&clock=fixed&time=12:00&dist=60000`, { waitUntil: 'load' });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('p');
+  await page.waitForTimeout(200);
+  const photoOn = await page.evaluate(() => ({
+    cls: document.body.classList.contains('photo'),
+    panelHidden: getComputedStyle(document.querySelector('#settings-panel')).display === 'none',
+  }));
+  check('photo mode: body class + UI hidden', photoOn.cls && photoOn.panelHidden, JSON.stringify(photoOn));
+  await page.keyboard.press('p');
+  await page.waitForTimeout(200);
+  const photoOff = await page.evaluate(() => document.body.classList.contains('photo'));
+  check('photo mode: toggles off', !photoOff);
+
+  // ---- engine audio toggle stays clean (WebAudio in headless) ----
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('s');
+  await page.waitForTimeout(200);
+  await page.click('#setting-engineAudio');
+  await page.waitForTimeout(300);
+  const engineStored = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('chillwave-road.settings.v1') || '{}').engineAudio === true,
+  );
+  check('engine audio: toggle persists', engineStored);
+  await page.click('#setting-engineAudio');
+  await page.waitForTimeout(200);
+
+  // ---- PWA shell: manifest + icons served ----
+  const pwa = await page.evaluate(async () => {
+    const m = await fetch('manifest.webmanifest');
+    const j = m.ok ? await m.json() : null;
+    const i192 = await fetch('icons/icon-192.png');
+    const sw = await fetch('sw.js');
+    return { manifest: m.ok && !!j?.icons?.length, icon: i192.ok, sw: sw.ok };
+  });
+  check('pwa: manifest + icons + sw served', pwa.manifest && pwa.icon && pwa.sw, JSON.stringify(pwa));
+
   check('no page errors', errors.length === 0, errors.join('; '));
 
   await browser.close();

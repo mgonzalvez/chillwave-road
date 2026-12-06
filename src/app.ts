@@ -13,6 +13,7 @@
  */
 
 import { DEFAULTS, MAX_DELTA_SECONDS, SPEED } from './config';
+import { EngineAudio } from './audio/engine';
 import { createSettingsPanel, type SettingsPanel } from './controls/settings';
 import { loadSettings, saveSettings } from './controls/storage';
 import { createDebugOverlay, type DebugOverlay } from './debug/overlay';
@@ -36,6 +37,8 @@ export class ChillwaveApp {
 
   private travelDistance = 0;
   private paused = false;
+  private photoMode = false;
+  private readonly engine = new EngineAudio();
   private panelPinned = false;
   private hideUiTimer: number | null = null;
   private lastRenderTime = 0;
@@ -113,7 +116,19 @@ export class ChillwaveApp {
       typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (this.reducedMotion && !this.settings.motionAllowed) this.paused = true;
 
-    document.body.classList.toggle('crt', this.settings.crt);
+    
+    // Persisted engine audio arms on the first user gesture (autoplay
+    // policy): the checkbox state stays honest without a silent context.
+    if (this.settings.engineAudio) {
+      const arm = (): void => {
+        this.engine.setEnabled(true);
+        window.removeEventListener('pointerdown', arm);
+        window.removeEventListener('keydown', arm);
+      };
+      window.addEventListener('pointerdown', arm);
+      window.addEventListener('keydown', arm);
+    }
+document.body.classList.toggle('crt', this.settings.crt);
     this.panel.sync(this.settings, this.paused);
     this.panel.setReducedMotionNote(this.reducedMotion && !this.settings.motionAllowed);
   }
@@ -154,12 +169,16 @@ export class ChillwaveApp {
     if (patch.dayLengthMinutes !== undefined) this.clock.dayLengthMinutes = patch.dayLengthMinutes;
     if (patch.clockMode !== undefined) this.clock.mode = patch.clockMode;
     if (patch.timeMinutes !== undefined) this.clock.setMinutes(patch.timeMinutes);
+    if (patch.engineAudio !== undefined) {
+      this.engine.setEnabled(this.settings.engineAudio);
+    }
     this.renderer.applySettings(this.settings);
     this.panel.sync(this.settings, this.paused);
     document.body.classList.toggle('crt', this.settings.crt);
   }
 
   private restoreDefaults(): void {
+    this.engine.setEnabled(false);
     this.settings = { ...DEFAULT_SETTINGS };
     saveSettings(this.settings);
     this.clock.setMinutes(DEFAULT_SETTINGS.timeMinutes);
@@ -191,6 +210,8 @@ export class ChillwaveApp {
     } else if (e.key === 'f' || e.key === 'F') {
       if (this.isInteractiveTarget(e)) return;
       void this.toggleFullscreen();
+    } else if (e.key === 'p' || e.key === 'P') {
+      this.togglePhotoMode();
     } else if (e.key === 's' || e.key === 'S') {
       if (this.isInteractiveTarget(e)) return;
       this.togglePanel();
@@ -200,6 +221,14 @@ export class ChillwaveApp {
       this.hideUi();
     }
   };
+
+  /** Photo mode: clean frame for screenshots — UI hidden, clock frozen. */
+  private togglePhotoMode(): void {
+    this.photoMode = !this.photoMode;
+    document.body.classList.toggle('photo', this.photoMode);
+    this.renderer.photoMode = this.photoMode;
+    if (this.photoMode) this.hideUi();
+  }
 
   private togglePanel(): void {
     this.panelPinned = !this.panelPinned;
@@ -343,7 +372,14 @@ export class ChillwaveApp {
           ? this.renderer.playerSpeed
           : SPEED.baseUnitsPerSecond * this.settings.speedMultiplier;
       this.travelDistance += worldSpeed * dt;
-      this.clock.update(dt);
+      if (!this.photoMode) this.clock.update(dt);
+    }
+
+    // Engine hum tracks the car (arcade only); silent when paused/photo.
+    if (this.engine.enabled && this.settings.mode === 'arcade') {
+      const top = SPEED.baseUnitsPerSecond * this.settings.speedMultiplier * 1.25;
+      const norm = Math.min(1, Math.max(0, this.renderer.playerSpeed / top));
+      this.engine.update(norm, norm, !this.paused && !this.photoMode);
     }
 
     this.renderer.render(this.ctx, this.travelDistance, this.clock.minutes, this.paused ? 0 : dt);

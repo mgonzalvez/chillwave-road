@@ -118,40 +118,48 @@ Scripts: `smoke`, `endurance`, `shiftcheck`, `verify-deploy`,
 `overlap-audit`, `screenshot` (`npm run shot -- --query … --out …`),
 `paused-shot` (deterministic identity-gate captures).
 
-## Improvement backlog (review findings, not yet done)
+## Improvement backlog — Phase 12 sweep (done)
 
-1. **`renderer.ts` is the largest module (~700 lines)** — scene assembly,
-   traffic bucketing/painting, player draw and settings application all live
-   there. Split into `scene.ts` / `trafficRender.ts` / `playerRender.ts` when
-   the next feature forces a touch; not worth churning now.
-2. **`lastVehiclePositions` allocates per vehicle per frame.** Endurance shows
-   0.0 MB growth (young-gen collection), but a reused pool of rects is free.
-3. **`createTraffic` leaves `pos` in [0,1)** until `seedPositions()` runs —
-   documented, but a caller that forgets gets a clumped fleet. Consider
-   requiring the route length at construction.
-4. **No fixed-timestep substepping.** Safe today via the 0.05 s dt clamp; if
-   physics ever needs sub-frame resolution (e.g. finer contact bands), add a
-   120 Hz accumulator in the renderer sim block.
-5. **Rear contact uses a fixed 460-unit band** rather than per-class vehicle
-   lengths; a pickup and a van share one contact range.
-6. **Accessibility**: the canvas has no `aria-label`; the settings panel traps
-   no focus order beyond native tab order. Cheap wins before any public launch.
-7. **No boot error boundary**: a missing Canvas 2D context throws at boot with
-   a blank page; a one-line fallback message would degrade gracefully.
-8. **Autopilot is conservative** (matches cruise, changes lane around slow
-   leaders). Deliberate for a screensaver; arcade "race" behaviour (overtake
-   attacks, speed selection per curve) belongs with Phase 11 rivals.
-9. **Deferred spec §2 items**: engine audio (highest user value, deferred per
-   decision 2), night headlights, fog/rain weather, broadcast/heli cam,
-   photo mode, car/plate customisation, PWA manifest.
+The nine review findings were worked through in order; all landed with
+gates (identity captures byte-identical, smoke/audit/endurance green):
+
+1. **renderer.ts split** — traffic bucketing/painting moved to
+   `render/trafficRender.ts`, player draw to `render/playerRender.ts`,
+   shared night lighting to `render/glow.ts`; per-frame paint contexts keep
+   the hot loop allocation-free. Verified byte-identical captures.
+2. **Rect pool** — vehicle screen rects write into a module pool that grows
+   to fleet size once and mutates in place; `trimRects` copies references
+   into the live QA array.
+3. **`createTraffic` requires route length** — positions seed internally;
+   the clumped-fleet footgun is unrepresentable.
+4. **Fixed timestep** — `sim/timestep.ts`: 120 Hz accumulator with carry +
+   spiral guard; 30/60/144 fps frames advance physics identically.
+5. **Per-class contact bands** — `contactBand(cls)` = summed half-lengths;
+   a van contacts earlier than a hatchback.
+6. **Accessibility** — canvas `role=img` + descriptive label; panel focus
+   moves in on open and back to the canvas on Escape/unpin.
+7. **Boot error boundary** — missing Canvas 2D renders a readable
+   `role=alert` fallback instead of a blank page + uncaught error.
+8. **Race autopilot** — overtake commits pick the lane with the most clear
+   space and a 1.2 s cooldown (arcade); speed eases ~12% through tight
+   curves.
+9. **Spec §2 items** — engine audio (procedural hum, off by default,
+   gesture-armed), night headlights, fog/rain weather, photo mode (P:
+   clean frame, clock frozen), PWA manifest + generated icons + service
+   worker. Headlights and weather landed in Phase 11.
+
+## Still open (deliberate deferrals)
+
+- **Broadcast/heli cam** (spec §2.3): a second camera rig is a large
+  renderer change for a view most players never use. Deferred until a
+  concrete use (e.g. a replay mode) justifies it.
+- **Car/plate customisation** (spec §2.6): needs a player-sprite variant
+  factory across classes/frames; deferred for the same cost/benefit reason.
 
 ## Open phases
 
-None committed. Phase 12 candidates (in rough order of value):
-
-- renderer.ts split (backlog #1) — Phase 11 touched it twice; the touch is
-  overdue, not avoided.
-- Audio (spec §2.4), photo mode, car/plate customisation, PWA manifest.
-- Autopilot "race" behaviour (backlog #8): rivals now exist; overtake
-  attacks / per-curve speed selection still ahead.
-- Per-class contact bands (backlog #5) now trivial with VEHICLE_WORLD_L.
+None committed. The game is feature-complete against PLAN_V3 plus the whole
+review backlog except the two deliberate deferrals above. Phase 13
+candidates, in rough order of value: heli cam (if a replay/mode use case
+appears), car customisation, or polish passes on whatever playtesting
+surfaces.

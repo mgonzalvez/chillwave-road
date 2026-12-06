@@ -58,6 +58,9 @@ export interface PlayerEnv {
   /** Autopilot cruise speed, world units per second. */
   cruise: number;
   manual: boolean;
+  /** Race mode (arcade): overtakes commit harder and speed eases into
+   *  tight curves (backlog #8). */
+  race?: boolean;
 }
 
 export const PLAYER_Z = 1500; // chase distance in front of the camera
@@ -107,6 +110,10 @@ export function updatePlayer(
     // want to change lanes, not crawl behind — matching speed at range would
     // make the blocked test (below) never fire.
     let target = env.cruise;
+    // Speed selection per curve (backlog #8): ease off through tight bends
+    // instead of riding centrifugal push at full cruise.
+    const bend = Math.min(1, Math.abs(env.curveAt(0)) / 8);
+    target *= 1 - 0.12 * bend;
     const lane = nearestLane(state.lateral, laneOffsets);
     for (const t of env.traffic) {
       if (t.lane !== lane) continue;
@@ -154,15 +161,28 @@ export function updatePlayer(
         const options: number[] = [];
         if (lane > 0) options.push(lane - 1);
         if (lane < laneOffsets.length - 1) options.push(lane + 1);
+        // Race mode (backlog #8): commit to the overtake faster and pick
+        // the lane with the MOST clear space ahead, not the first clear
+        // one — overtakes should look deliberate, not timid.
+        let best = -1;
+        let bestScore = -Infinity;
         for (const cand of options) {
-          const clear = !env.traffic.some(
-            (t) => t.lane === cand && t.rel < 6000 && t.rel > -2000,
-          );
-          if (clear) {
-            state.targetLane = cand;
-            state.laneCooldown = 2.5;
-            break;
+          let score = Infinity;
+          let occupied = false;
+          for (const t of env.traffic) {
+            if (t.lane !== cand) continue;
+            if (t.rel < 6000 && t.rel > -2000) occupied = true;
+            if (t.rel > 0 && t.rel < score) score = t.rel;
           }
+          if (occupied) continue;
+          if (score > bestScore) {
+            bestScore = score;
+            best = cand;
+          }
+        }
+        if (best >= 0) {
+          state.targetLane = best;
+          state.laneCooldown = env.race ? 1.2 : 2.5;
         }
       }
     }

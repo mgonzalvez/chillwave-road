@@ -20,6 +20,8 @@ export interface Settings {
   clouds: boolean;
   cityLights: boolean;
   crt: boolean;
+  /** Procedural engine hum (off by default; arcade only). */
+  engineAudio: boolean;
   /** Ambient traffic density (0–8 vehicles). */
   trafficDensity: number;
   /** Screensaver keeps the locked v2 view; arcade adds the player car. */
@@ -50,6 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   clouds: true,
   cityLights: true,
   crt: false,
+  engineAudio: false,
   trafficDensity: 10,
   mode: 'screensaver',
   manualDrive: false,
@@ -98,6 +101,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     clouds: bool('clouds', d.clouds),
     cityLights: bool('cityLights', d.cityLights),
     crt: bool('crt', d.crt),
+    engineAudio: bool('engineAudio', d.engineAudio),
     trafficDensity: num('trafficDensity', 0, 12, d.trafficDensity),
     mode: enumOf('mode', ['screensaver', 'arcade'] as const, d.mode),
     manualDrive: bool('manualDrive', d.manualDrive),

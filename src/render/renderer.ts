@@ -390,6 +390,7 @@ export class Renderer {
         traffic: ahead,
         cruise: SPEED.baseUnitsPerSecond * this.settings.speedMultiplier,
         manual: this.settings.manualDrive,
+        race: true,
       });
       const out = resolvePlayerContacts(
         this.playerState,
@@ -428,6 +429,9 @@ export class Renderer {
       }
     }
   }
+
+  /** Photo mode: skip the HUD so captures are a clean frame. */
+  photoMode = false;
 
   render(ctx: CanvasRenderingContext2D, travelDistance: number, minutes: number, dt: number): void {
     const { width, height, horizonY } = this.params;
@@ -621,7 +625,8 @@ export class Renderer {
     }
 
     // Arcade HUD: last on top of everything (gauges, map, lap strip).
-    if (arcade && this.hud) {
+    // Photo mode skips it for a clean capture frame.
+    if (arcade && this.hud && !this.photoMode) {
       const kph = speedToKph(this.playerState.speed);
       const gi = gearFor(kph);
       const s = this.hudScratch; // reused: no per-frame allocation

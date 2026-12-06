@@ -187,3 +187,8 @@ body.crt::after {
   pointer-events: none;
   white-space: pre;
 }
+/* Photo mode (P): clean frame — UI and debug overlay fully hidden. */
+body.photo #settings-panel,
+body.photo #debug-overlay {
+  display: none !important;
+}

@@ -6,6 +6,7 @@ import {
   type PlayerEnv,
   type PlayerInput,
   type PlayerState,
+  type TrafficSample,
 } from '../src/sim/carPhysics';
 import { LANE_OFFSETS } from '../src/world/traffic';
 
@@ -115,5 +116,56 @@ describe('manual drive', () => {
     const s = createPlayerState(1);
     sim(s, baseEnv({ manual: true }), 1, { throttle: false, brake: false, steer: 1 });
     expect(s.steerVisual).toBeGreaterThan(0.5);
+  });
+});
+describe('race autopilot (backlog #8)', () => {
+  const baseEnv = (over: Partial<PlayerEnv> = {}): PlayerEnv => ({
+    routeLength: 153600,
+    laneOffsets: LANE_OFFSETS,
+    curveAt: () => 0,
+    traffic: [],
+    cruise: 5000,
+    manual: false,
+    race: true,
+    ...over,
+  });
+
+  it('eases speed through tight curves', () => {
+    const straight = createPlayerState(1);
+    const bendy = createPlayerState(1);
+    for (let i = 0; i < 600; i++) {
+      updatePlayer(straight, 1 / 60, { throttle: false, brake: false, steer: 0 }, baseEnv());
+      updatePlayer(bendy, 1 / 60, { throttle: false, brake: false, steer: 0 }, baseEnv({ curveAt: () => 8 }));
+    }
+    expect(straight.speed).toBeGreaterThan(bendy.speed);
+  });
+
+  it('picks the lane with the most clear space and commits faster', () => {
+    const state = createPlayerState(2);
+    state.lateral = LANE_OFFSETS[2];
+    state.speed = 5000;
+    const traffic: TrafficSample[] = [
+      // Slow leader in our lane just ahead.
+      { rel: 3000, lane: 2, speed: 2000, laneOff: LANE_OFFSETS[2] },
+      // Lane 1 busy close ahead; lane 3 wide open.
+      { rel: 1500, lane: 1, speed: 4000, laneOff: LANE_OFFSETS[1] },
+    ];
+    updatePlayer(state, 1 / 60, { throttle: false, brake: false, steer: 0 }, baseEnv({ traffic }));
+    expect(state.targetLane).toBe(3);
+    expect(state.laneCooldown).toBeLessThanOrEqual(1.2 + 1 / 60);
+  });
+
+  it('non-race mode keeps the timid cooldown', () => {
+    const state = createPlayerState(2);
+    state.lateral = LANE_OFFSETS[2];
+    state.speed = 5000;
+    const traffic: TrafficSample[] = [
+      { rel: 3000, lane: 2, speed: 2000, laneOff: LANE_OFFSETS[2] },
+      { rel: 1500, lane: 1, speed: 4000, laneOff: LANE_OFFSETS[1] },
+      { rel: 9000, lane: 3, speed: 4000, laneOff: LANE_OFFSETS[3] },
+    ];
+    updatePlayer(state, 1 / 60, { throttle: false, brake: false, steer: 0 }, baseEnv({ traffic, race: false }));
+    expect(state.targetLane).toBe(3);
+    expect(state.laneCooldown).toBeCloseTo(2.5, 2);
   });
 });
