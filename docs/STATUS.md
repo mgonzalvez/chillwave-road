@@ -1,6 +1,6 @@
 # Chillwave Road — Current Status
 
-Last updated: after Phase 13.1 (dashboard truth — position reference, course-switch lap anchors).
+Last updated: after Phase 13.2 (engine sound pass — rumble, not mosquito).
 
 ## What this is
 
@@ -37,11 +37,12 @@ nearest-neighbour. Two modes:
 
 | Phase 11 fixes | this commit | Projection unification: chase-cam camX now enters traffic/gantry/player (cars were off-road and contacts misaligned); centreline sampled by depth (reversed-interpolation sawtooth + frame-0 clamp pop fixed); markings as connected ribbons; course curvature clips + city-sway scales retuned; roadGeometry invariant tests |
 | Phase 11 | `1cf6264`…HEAD | Collision hardening (hard pairwise resolution, no ghosting); courses (4 named designed circuits replace road profiles; map = designed loop); rivals + position counter + name tags (fix: leader-match deadlock from camZ-relative sampling); authentic pre-rendered dial faces; weather fog/rain; night headlight pools; v3 acceptance doc |
-| Phase 13.1 | this commit | Dashboard truth: grid + position counter share the nose reference (`racePosition(travelDistance + PLAYER_Z)`, `gridRivals` staggers behind the nose — HUD read 5/5 at lights-out with the field visibly behind, and order flipped ~1500 units late); course switch re-anchors laps (live `routeLength` via pure `reanchorTracker`) and re-forms the grid; pending re-anchor runs before the sim step so no step ever sees the stale route length |
+| Phase 13.1 | `af22e1f` | Dashboard truth: grid + position counter share the nose reference (`racePosition(travelDistance + PLAYER_Z)`, `gridRivals` staggers behind the nose — HUD read 5/5 at lights-out with the field visibly behind, and order flipped ~1500 units late); course switch re-anchors laps (live `routeLength` via pure `reanchorTracker`) and re-forms the grid; pending re-anchor runs before the sim step so no step ever sees the stale route length |
+| Phase 13.2 | this commit | Engine sound pass: the single bright saw read as a mosquito. Now 42–146 Hz fundamental (`42 + r*78 + v*26`) + square sub at half frequency (0.6×) + 8-cent detuned saw chorus (0.45×) through a dark 160–580 Hz lowpass; 26 Hz LFO lope (25% of envelope, fades with the gate); master 0.022–0.038 with slow attack (0.25 s) / release (0.12 s). Pure mappings (`engineFrequency`, `engineFilterCutoff`, `engineLevel`); graph lifecycle tested against a stubbed AudioContext. Subjective listen check pending: rumble, not whistle |
 
 ## Gates (current)
 
-- `npx vitest run` — **216 tests**
+- `npx vitest run` — **221 tests**
 - `node scripts/smoke.mjs` — 40 browser checks, all PASS (incl. `POS 1/5` at
   the grid: paused capture, the only deterministic moment — unpaused, rivals
   drive off the stationary player within ~0.2 s)
@@ -161,8 +162,8 @@ gates (identity captures byte-identical, smoke/audit/endurance green):
 
 ## Open phases
 
-Phase 13 in flight (`docs/PLAN_PHASE13.md`): item 1 (dashboard truth) landed.
-Remaining: item 2 (engine sound pass) and item 3 (track rotation — depends on
-1's course-switch anchors, now in place). After those, feature-complete
+Phase 13 in flight (`docs/PLAN_PHASE13.md`): items 1–2 landed (dashboard
+truth, engine sound). Remaining: item 3 (track rotation — its course-switch
+anchor dependencies from item 1 are in place). After that, feature-complete
 against PLAN_V3 plus the review backlog except the two deliberate deferrals
 above.
