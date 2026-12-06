@@ -39,6 +39,7 @@ export class ChillwaveApp {
   private hideUiTimer: number | null = null;
   private lastRenderTime = 0;
   private fpsEma = 60;
+  private readonly keysDown = new Set<string>();
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -102,6 +103,7 @@ export class ChillwaveApp {
 
     window.addEventListener('resize', this.fitCanvas);
     window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('pointermove', this.onPointerMove);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
 
@@ -149,6 +151,12 @@ export class ChillwaveApp {
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
+    const key = e.key.toLowerCase();
+    if (this.settings.mode === 'arcade' && this.settings.manualDrive && this.isDriveKey(key)) {
+      e.preventDefault();
+      this.keysDown.add(key);
+      this.updateDriveInput();
+    }
     if (e.code === 'Space') {
       if (this.isInteractiveTarget(e)) return; // let controls keep Space semantics
       e.preventDefault();
@@ -185,6 +193,28 @@ export class ChillwaveApp {
     } catch {
       // Fullscreen requires a user gesture; ignore rejections.
     }
+  }
+
+  private onKeyUp = (e: KeyboardEvent): void => {
+    const key = e.key.toLowerCase();
+    if (this.keysDown.delete(key)) this.updateDriveInput();
+  };
+
+  private isDriveKey(key: string): boolean {
+    return (
+      key === 'arrowup' || key === 'arrowdown' || key === 'arrowleft' || key === 'arrowright' ||
+      key === 'w' || key === 'a' || key === 'd'
+    );
+  }
+
+  private updateDriveInput(): void {
+    const left = this.keysDown.has('arrowleft') || this.keysDown.has('a');
+    const right = this.keysDown.has('arrowright') || this.keysDown.has('d');
+    this.renderer.playerInput = {
+      throttle: this.keysDown.has('arrowup') || this.keysDown.has('w'),
+      brake: this.keysDown.has('arrowdown'),
+      steer: left && !right ? -1 : right && !left ? 1 : 0,
+    };
   }
 
   private onPointerMove = (): void => {

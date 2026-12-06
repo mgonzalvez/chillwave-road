@@ -42,11 +42,24 @@ QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`.
 5. **No per-frame allocation**: frames go into a reused scratch array;
    sprites are pre-rendered offscreen canvases.
 6. **Screensaver mode is the default** and must stay visually identical to
-   v2's locked decisions; arcade features are opt-in.
+   v2's locked decisions; arcade features are opt-in. Verify with the
+   stash-and-diff protocol: build with and without the change, capture
+   `paused=1` at a fixed clock and distance, require a byte-identical PNG.
+   (`?dist=` only sets the *initial* position; unpaused captures differ by
+   real-time advance and are useless as identity baselines.)
 7. **Traffic interleaving**: vehicles are bucketed per segment and drawn
    inside the same far→near pass (after that segment's rows/sprites), so hill
    occlusion and depth ordering stay correct. Traffic sim is pure and
    collision-free by invariant (tested).
+8. **Player-car physics are pure** (`src/sim/carPhysics.ts`): renderer owns
+   state, app owns manual input, module owns rules. Autopilot matches a
+   *close* leader's speed only (<2200 units); lane-change triggers compare
+   leader speed against **cruise**, not current speed — matching speed at
+   range deadlocks the blocked test and the car never changes lanes.
+9. **Chase cam**: camera pans 80% of the player's lateral offset
+   (`camX = lateral * roadHalfWidth * 0.8` into `paintSegmentRows`); the
+   sprite keeps the remaining 20%. PLAYER_Z must project the car above the
+   canvas bottom: surface y = horizonY + (cameraDepth / PLAYER_Z) * halfH.
 
 ## Verification protocol (learned the hard way — Phase 7 sprite wipe)
 

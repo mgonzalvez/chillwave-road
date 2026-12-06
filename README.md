@@ -33,6 +33,10 @@ node scripts/smoke.mjs                                          # controls smoke
 - **Space** — pause / resume
 - **F** — browser fullscreen (requires a user gesture)
 - **S** — pin the settings panel open; **Esc** — close it
+- **Drive mode** (settings): *Screensaver* keeps the locked v2 road-only
+  view; *Arcade* adds the player car. With **Manual drive** checked, arrows /
+  W A D steer and throttle; otherwise an autopilot follows the lanes and
+  avoids slower traffic
 - Move the pointer — reveals the settings panel; it auto-hides after ~3 s
   (stays open while the pointer is inside it)
 - `?debug=1` URL parameter — FPS / distance / speed / city-shift / clock overlay
@@ -123,6 +127,15 @@ node scripts/verify-deploy.mjs
 | Night | After 12 loops + 60 day cycles |
 |---|---|
 | ![night](docs/phase-night.png) | ![endurance](docs/phase-morning-after-endurance.png) |
+
+### Arcade mode (v3 Phase 9)
+
+| Autopilot chase view | Manual lean + brake lights |
+|---|---|
+| ![arcade autopilot](shots/p9-autopilot.png) | ![arcade manual](shots/p9-brake.png) |
+
+Screensaver mode is byte-identical to the pre-Phase-9 build — verified by
+stashing the change and diffing a paused capture across the boundary.
 
 ## Known limitations (Phase 5)
 

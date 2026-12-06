@@ -154,7 +154,7 @@ export function segmentRowRange(
  *  segment's rowEnd so the renderer can chain the ranges. */
 export function paintSegmentRows(
   ctx: CanvasRenderingContext2D,
-  s: { route: Route; params: ProjectionParams; palette: Palette },
+  s: { route: Route; params: ProjectionParams; palette: Palette; camX?: number },
   f: SegmentFrame,
   prevEnd: number,
 ): number {
@@ -171,6 +171,9 @@ export function paintSegmentRows(
 
   const rowSpan = f.yN - f.yF;
   const xSpan = f.xOffF - f.xOffN;
+  // Chase-cam lateral world offset (arcade mode); 0 keeps screensaver
+  // rendering bit-identical.
+  const camX = s.camX ?? 0;
 
   for (let row = top; row < rowEnd; row++) {
     // Interpolation parameter at the row's centre for stable sampling;
@@ -178,7 +181,7 @@ export function paintSegmentRows(
     const t = rowSpan > 0 ? clamp((row + 0.5 - f.yF) / rowSpan, 0, 1) : 1;
     const scale = f.scaleF + (f.scaleN - f.scaleF) * t;
     const xOff = f.xOffN + xSpan * t;
-    const cx = Math.round(p.width / 2 - xOff * scale * halfW);
+    const cx = Math.round(p.width / 2 - (xOff - camX) * scale * halfW);
 
     // Ground band, full width.
     ctx.fillStyle = groundColor;

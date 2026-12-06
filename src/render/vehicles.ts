@@ -32,6 +32,16 @@ const WHEEL = '#15161c';
 const TAIL_DAY = '#8a2a24';
 const TAIL_NIGHT = '#ff5a4a';
 
+function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D context unavailable');
+  ctx.imageSmoothingEnabled = false;
+  return [c, ctx];
+}
+
 type Draw = (ctx: CanvasRenderingContext2D, body: string, shade: string, light: string, tail: string) => void;
 
 // Sprite pixel dims chosen so aspect matches the world dimensions below;
@@ -115,6 +125,41 @@ const CLASS_DRAW: Draw[] = [
 // lane — SNES-chunky rather than realistic-narrow.
 const WORLD_W = [300, 290, 240, 320, 280, 320, 320];
 const WORLD_H = [160, 140, 170, 210, 270, 300, 340];
+/**
+ * Player-car sprites (Phase 9 chase view): sedan class with three steering
+ * frames (roof/glass shifted 1 px for lean). Brake lights are overlaid by
+ * the renderer at the taillight coordinates below.
+ */
+export const PLAYER_TAILLIGHTS: readonly [number, number][] = [
+  [1, 8],
+  [21, 8],
+];
+
+export function buildPlayerSprites(): {
+  left: HTMLCanvasElement;
+  straight: HTMLCanvasElement;
+  right: HTMLCanvasElement;
+  worldW: number;
+  worldH: number;
+} {
+  const make = (lean: -1 | 0 | 1): HTMLCanvasElement => {
+    const [c, ctx] = makeCanvas(24, 13);
+    const body = '#b03a3a';
+    const shade = mixColors(body, '#000000', 0.35);
+    const light = mixColors(body, '#ffffff', 0.25);
+    const lx = lean;
+    ctx.fillStyle = light; ctx.fillRect(3 + lx, 1, 18, 1);
+    ctx.fillStyle = GLASS; ctx.fillRect(4 + lx, 2, 16, 3);
+    ctx.fillStyle = body; ctx.fillRect(0, 5, 24, 6);
+    ctx.fillStyle = shade; ctx.fillRect(0, 5, 1, 6); ctx.fillRect(23, 5, 1, 6);
+    ctx.fillStyle = shade; ctx.fillRect(0, 10, 24, 1);
+    ctx.fillStyle = TAIL_DAY; ctx.fillRect(1, 8, 2, 2); ctx.fillRect(21, 8, 2, 2);
+    ctx.fillStyle = WHEEL; ctx.fillRect(2, 11, 4, 2); ctx.fillRect(18, 11, 4, 2);
+    return c;
+  };
+  return { left: make(-1), straight: make(0), right: make(1), worldW: 300, worldH: 160 };
+}
+
 const SPRITE_W = [24, 24, 18, 26, 20, 26, 26];
 const SPRITE_H = [13, 12, 12, 17, 19, 24, 27];
 

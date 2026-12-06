@@ -195,6 +195,35 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     cb.onChange({ trafficDensity: Number(density.value) });
   });
 
+  // Drive mode ---------------------------------------------------------
+  const driveMode = document.createElement('select');
+  driveMode.setAttribute('aria-label', 'Drive mode');
+  for (const [v, t] of [
+    ['screensaver', 'Screensaver'],
+    ['arcade', 'Arcade (player car)'],
+  ] as const) {
+    const opt = document.createElement('option');
+    opt.value = v;
+    opt.textContent = t;
+    driveMode.append(opt);
+  }
+  driveMode.addEventListener('change', () => {
+    interact();
+    cb.onChange({ mode: driveMode.value as Settings['mode'] });
+  });
+
+  const manualCheck = document.createElement('input');
+  manualCheck.type = 'checkbox';
+  manualCheck.id = 'setting-manualDrive';
+  manualCheck.addEventListener('change', () => {
+    interact();
+    cb.onChange({ manualDrive: manualCheck.checked });
+  });
+  const manualLabel = document.createElement('label');
+  manualLabel.className = 'check';
+  manualLabel.htmlFor = manualCheck.id;
+  manualLabel.append(manualCheck, document.createTextNode('Manual drive (arrows)'));
+
   // Buttons ---------------------------------------------------------------
   const pauseBtn = document.createElement('button');
   pauseBtn.type = 'button';
@@ -238,6 +267,8 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     row('Detail', detail),
     row('Target fps', fps),
     row('Traffic', density),
+    row('Mode', driveMode),
+    manualLabel,
     checks,
     buttons,
     rmNote,
@@ -265,6 +296,8 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     togglesSync(toggleInputs.cityLights, s.cityLights);
     togglesSync(toggleInputs.crt, s.crt);
     density.value = String(s.trafficDensity);
+    driveMode.value = s.mode;
+    manualCheck.checked = s.manualDrive;
     pauseBtn.textContent = paused ? 'Resume' : 'Pause';
   };
 

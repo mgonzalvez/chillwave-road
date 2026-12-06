@@ -22,14 +22,27 @@ import { computeFrames, paintSegmentRows, type SegmentFrame } from './road';
 import { paintSegmentSprites } from './roadside';
 import { buildSkyline, computeCurvatureShift, drawSkyline, type SkylineLayers } from './skyline';
 import { createSprites, type SpriteSet } from './sprites';
-import { buildVehicleSprites, type VehicleSprite } from './vehicles';
 import {
   createTraffic,
   seedPositions,
   updateTraffic,
+  LANE_OFFSETS,
   type TrafficVehicle,
 } from '../world/traffic';
 import { SPEED } from '../config';
+import {
+  createPlayerState,
+  updatePlayer,
+  PLAYER_Z,
+  type PlayerInput,
+  type PlayerState,
+} from '../sim/carPhysics';
+import {
+  buildPlayerSprites,
+  buildVehicleSprites,
+  PLAYER_TAILLIGHTS,
+  type VehicleSprite,
+} from './vehicles';
 
 const frames: SegmentFrame[] = [];
 
@@ -67,6 +80,10 @@ export class Renderer {
   private readonly trafficRng = createRng(DEFAULTS.worldSeed + 99);
   private readonly vehicleSprites: VehicleSprite[][];
   private readonly buckets: TrafficVehicle[][] = [];
+  private readonly playerSprites = buildPlayerSprites();
+  private readonly playerState: PlayerState = createPlayerState(2);
+  /** Manual input, written by the app when manual drive is enabled. */
+  playerInput: PlayerInput = { throttle: false, brake: false, steer: 0 };
 
   constructor(settings: Settings) {
     this.settings = settings;
@@ -210,12 +227,32 @@ export class Renderer {
     const { width, height, horizonY } = this.params;
     const palette = paletteAt(minutes);
     const camZ = scenePosition(travelDistance, this.route);
+    const arcade = this.settings.mode === 'arcade';
     if (dt > 0) {
       updateTraffic(this.traffic, dt, this.route.length, {
         rng: this.trafficRng,
         camZ,
         limit: ROAD.drawDistance * this.route.segmentLength,
       });
+      if (arcade) {
+        const segLen = this.route.segmentLength;
+        const nSeg = this.route.segmentCount;
+        const ahead: { rel: number; lane: number; speed: number }[] = [];
+        for (const v of this.traffic) {
+          const rel = wrapMod(v.pos - camZ, this.route.length);
+          if (rel < 12000) ahead.push({ rel, lane: v.lane, speed: v.speed });
+        }
+        ahead.sort((a, b) => a.rel - b.rel);
+        updatePlayer(this.playerState, dt, this.playerInput, {
+          routeLength: this.route.length,
+          laneOffsets: LANE_OFFSETS,
+          curveAt: (pos) =>
+            this.route.curves[wrapMod(Math.floor(pos / segLen), nSeg)],
+          traffic: ahead,
+          cruise: SPEED.baseUnitsPerSecond * this.settings.speedMultiplier,
+          manual: this.settings.manualDrive,
+        });
+      }
     }
     const camY = PROJECTION.cameraHeight + elevationAt(this.route, camZ);
 
@@ -304,15 +341,67 @@ export class Renderer {
     const frac = camZ - baseIndex * segLen;
     this.bucketTraffic(camZ, frac, n, segLen);
     this.lastVehiclePositions.length = 0;
+    // Chase cam: the camera pans partially with the player's lateral offset.
+    const camX = arcade ? this.playerState.lateral * this.params.roadHalfWidth * 0.8 : 0;
     for (let k = n - 1; k >= 0; k--) {
       prevEnd = paintSegmentRows(
         ctx,
-        { route: this.route, params: this.params, palette },
+        { route: this.route, params: this.params, palette, camX },
         frames[k],
         prevEnd,
       );
       paintSegmentSprites(ctx, this.params, this.sprites, frames[k], lampGlow, palette.lampGlow);
       this.paintTraffic(ctx, k, camZ, camY, palette.lampGlow);
+    }
+    if (arcade) this.drawPlayer(ctx, camZ, camY);
+  }
+
+  /** Draw the player car (arcade mode): chase view, lean frames, brakes. */
+  private drawPlayer(ctx: CanvasRenderingContext2D, camZ: number, camY: number): void {
+    const st = this.playerState;
+    const p = this.params;
+    const halfW = p.width / 2;
+    const halfH = p.height / 2;
+    const scale = p.cameraDepth / PLAYER_Z;
+    const segLen = this.route.segmentLength;
+    const nSeg = this.route.segmentCount;
+    const pos = camZ + PLAYER_Z;
+    const seg = wrapMod(Math.floor(pos / segLen), nSeg);
+    const t = (pos - seg * segLen) / segLen;
+    const elevA = this.route.elevations[seg];
+    const elevB = this.route.elevations[(seg + 1) % nSeg];
+    const worldY = elevA + (elevB - elevA) * t;
+    const y = p.horizonY + scale * (camY - worldY) * halfH;
+    // Camera pans 80% of the lateral offset; the sprite keeps the rest.
+    const x = p.width / 2 + st.lateral * 0.2 * p.roadHalfWidth * scale * halfW;
+    const screenW = Math.max(1, Math.round(this.playerSprites.worldW * scale * halfW));
+    const screenH = Math.max(1, Math.round(this.playerSprites.worldH * scale * halfH));
+    const sx = Math.round(x - screenW / 2);
+    const sy = Math.round(y - screenH);
+
+    const shadowH = Math.max(1, Math.round(screenH * 0.08));
+    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(sx - 1, Math.round(y) - shadowH + 1, screenW + 2, shadowH);
+    ctx.globalAlpha = 1;
+
+    const frame =
+      st.steerVisual < -0.33
+        ? this.playerSprites.left
+        : st.steerVisual > 0.33
+          ? this.playerSprites.right
+          : this.playerSprites.straight;
+    ctx.drawImage(frame, sx, sy, screenW, screenH);
+
+    if (st.braking) {
+      const u = screenW / 24;
+      const v = screenH / 13;
+      ctx.globalAlpha = 0.95;
+      ctx.fillStyle = '#ff5a4a';
+      for (const [tx, ty] of PLAYER_TAILLIGHTS) {
+        ctx.fillRect(sx + tx * u, sy + ty * v, 2 * u, 2 * v);
+      }
+      ctx.globalAlpha = 1;
     }
   }
 

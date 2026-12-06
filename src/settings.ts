@@ -21,6 +21,10 @@ export interface Settings {
   crt: boolean;
   /** Ambient traffic density (0–8 vehicles). */
   trafficDensity: number;
+  /** Screensaver keeps the locked v2 view; arcade adds the player car. */
+  mode: 'screensaver' | 'arcade';
+  /** Manual driving (arrows) in arcade mode; autopilot otherwise. */
+  manualDrive: boolean;
   /** User opt-in to full animation when the OS prefers reduced motion. */
   motionAllowed: boolean;
 }
@@ -40,6 +44,8 @@ export const DEFAULT_SETTINGS: Settings = {
   cityLights: true,
   crt: false,
   trafficDensity: 10,
+  mode: 'screensaver',
+  manualDrive: false,
   motionAllowed: false,
 };
 
@@ -82,6 +88,8 @@ export function sanitizeSettings(raw: unknown): Settings {
     cityLights: bool('cityLights', d.cityLights),
     crt: bool('crt', d.crt),
     trafficDensity: num('trafficDensity', 0, 12, d.trafficDensity),
+    mode: enumOf('mode', ['screensaver', 'arcade'] as const, d.mode),
+    manualDrive: bool('manualDrive', d.manualDrive),
     motionAllowed: bool('motionAllowed', d.motionAllowed),
   };
 }
