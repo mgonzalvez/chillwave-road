@@ -6,6 +6,7 @@
 import type { ClockMode } from './sim/clock';
 import type { DetailLevel } from './config';
 import { COURSE_IDS, type CourseId } from './world/courses';
+import type { TrackRotation } from './world/trackRotation';
 
 export interface Settings {
   speedMultiplier: number;
@@ -34,6 +35,10 @@ export interface Settings {
   hudSpeedo: boolean;
   hudTacho: boolean;
   hudMap: boolean;
+  /** Track rotation: 'auto' advances the course (arcade: per lap,
+   *  screensaver: every 2 simulated days); session-local, the selected
+   *  course is never rewritten. */
+  trackRotation: TrackRotation;
   /** User opt-in to full animation when the OS prefers reduced motion. */
   motionAllowed: boolean;
 }
@@ -60,6 +65,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hudSpeedo: true,
   hudTacho: true,
   hudMap: true,
+  trackRotation: 'auto',
   motionAllowed: false,
 };
 
@@ -109,6 +115,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     hudSpeedo: bool('hudSpeedo', d.hudSpeedo),
     hudTacho: bool('hudTacho', d.hudTacho),
     hudMap: bool('hudMap', d.hudMap),
+    trackRotation: enumOf('trackRotation', ['off', 'auto'] as const, d.trackRotation),
     motionAllowed: bool('motionAllowed', d.motionAllowed),
   };
 }

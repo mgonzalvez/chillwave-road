@@ -54,7 +54,8 @@ import {
 } from './vehicles';
 import { createLapTracker, reanchorTracker, updateLaps, type LapTracker } from '../sim/laps';
 import { createStepper, SIM_STEP, type Stepper } from '../sim/timestep';
-import { buildCourse, courseById, type CourseRoute } from '../world/courses';
+import { buildCourse, courseById, COURSE_IDS, type CourseId, type CourseRoute } from '../world/courses';
+import { SimPeriodTimer } from '../world/trackRotation';
 import { Hud, gearFor, speedToKph, type HudState } from './hud';
 import {
   buildFogLadder,
@@ -121,14 +122,29 @@ export class Renderer {
   readonly lapTracker: LapTracker;
   private bestLapSaved = Number.POSITIVE_INFINITY; // ∞ = nothing persisted yet
   private lapsResetPending = false;
+  /** Rivals re-form on the grid: mode switch, manual course change, QA jump.
+   *  NOT on track rotation — teleporting a mid-race racer lies about the
+   *  race (invariant 15) and drops them on top of the player. */
+  private regridPending = false;
+  // ---- Track rotation (Phase 13.3) -------------------------------------
+  /** Steps advanced from the user's chosen course (session-local). */
+  private courseOffset = 0;
+  /** Lap crossing fired; the advance happens at the top of the next frame. */
+  private courseAdvancePending = false;
+  /** Seconds left on the arcade "NOW ENTERING <track>" toast. */
+  private courseToastT = 0;
+  /** Screensaver trigger: advance every 2 simulated days. */
+  private readonly rotationTimer = new SimPeriodTimer(2 * 1440);
+  private lastClockMinutes: number | null = null;
   private readonly stepper: Stepper = createStepper();
   /** Live HUD diagnostics (QA hook via window.__cwrHud). */
-  readonly hudState = { drawn: false, kph: 0, lap: 1, pos: 1, field: 1 };
+  readonly hudState = { drawn: false, kph: 0, lap: 1, pos: 1, field: 1, courseId: '', routeLength: 0 };
   private readonly hudScratch: HudState = {
     kph: 0, gear: 1, rpm: 0, lap: 1, lapTime: 0, bestLap: null, mapProgress: 0,
     courseName: '',
     pos: 1,
     field: 1,
+    toast: null,
   };
   private readonly playerState: PlayerState = (() => {
     // Start centred in a lane, not straddling the double yellow.
@@ -224,8 +240,11 @@ export class Renderer {
   private initWorld(): void {
     // Courses (Phase 11): the designed top-down loop drives both the 3D
     // curvature and the map; elevation phases come from the course seed.
-    const profile = courseById(this.settings.course);
-    this.courseRoute = buildCourse(this.settings.course);
+    // Track rotation advances the *effective* course; the user's selection
+    // is never rewritten.
+    const courseId = this.effectiveCourseId();
+    const profile = courseById(courseId);
+    this.courseRoute = buildCourse(courseId);
     this.route = this.courseRoute.route;
     this.features = createFeatures(
       createRng(DEFAULTS.worldSeed + 1),
@@ -281,9 +300,18 @@ export class Renderer {
       this.hud?.markDirty();
     }
     // Course switch swaps the route length: laps must re-anchor (and the
-    // grid re-form) against the new loop, same as a mode switch.
+    // grid re-form) against the new loop, same as a mode switch. A manual
+    // choice also restarts the rotation cycle from the new selection.
     if (s.course !== prev.course) {
       this.lapsResetPending = true;
+      this.regridPending = true;
+      this.courseOffset = 0;
+      this.rotationTimer.reset();
+      this.lastClockMinutes = null;
+    }
+    if (s.trackRotation !== prev.trackRotation) {
+      this.rotationTimer.reset();
+      this.lastClockMinutes = null;
     }
     if (s.trafficDensity !== prev.trafficDensity) {
       this.traffic = this.allTraffic.slice(0, s.trafficDensity);
@@ -294,6 +322,7 @@ export class Renderer {
     // render frame, which is where travelDistance is known.
     if (s.mode !== prev.mode) {
       this.lapsResetPending = true;
+      this.regridPending = true;
       this.fleet = this.buildFleet();
     }
     this.hud?.setVisibility(s.hudSpeedo, s.hudTacho, s.hudMap);
@@ -310,13 +339,45 @@ export class Renderer {
       : this.traffic;
   }
 
-  /** Re-anchor lap counting to the current distance (QA `?dist=` hook). */
-  reanchorLaps(travelDistance: number): void {
+  /**
+   * The course the session actually runs: the user's selection advanced by
+   * the rotation offset. Rotation is session-local — the selection (and
+   * its persisted value) is never rewritten, so the settings panel stays
+   * truthful and every session starts on the chosen course.
+   */
+  private effectiveCourseId(): CourseId {
+    const ids = COURSE_IDS;
+    const i = ids.indexOf(this.settings.course);
+    return ids[(i + this.courseOffset) % ids.length];
+  }
+
+  /**
+   * Advance the track rotation: rebuild the world on the next course, swap
+   * the HUD map, and re-anchor laps on the new loop (via lapsResetPending,
+   * handled at the top of the next frame) — but do NOT re-grid: rivals are
+   * mid-race and keep racing (invariant 15). Arcade also gets the toast.
+   * Screensaver rotates silently.
+   */
+  advanceCourse(): void {
+    this.courseOffset = (this.courseOffset + 1) % COURSE_IDS.length;
+    this.initWorld();
+    this.hud?.setMap(this.courseRoute.map);
+    this.hud?.markDirty();
+    this.lapsResetPending = true;
+    if (this.settings.mode === 'arcade') this.courseToastT = 2.5;
+  }
+
+  /** Re-anchor lap counting to the current distance (QA `?dist=` hook).
+   *  `regrid` re-forms the rival grid (fresh race); track rotation passes
+   *  false so mid-race rivals keep racing instead of teleporting. */
+  reanchorLaps(travelDistance: number, regrid = true): void {
     // The tracker follows the *live* route length: a course switch changes
     // it, and crossings anchored to the old loop would lie.
     reanchorTracker(this.lapTracker, this.route.length, travelDistance);
-    // A fresh race starts on the grid, staggered behind the nose.
-    gridRivals(this.rivals, this.route.length, travelDistance);
+    if (regrid) {
+      // A fresh race starts on the grid, staggered behind the nose.
+      gridRivals(this.rivals, this.route.length, travelDistance);
+    }
   }
 
   /** Draw distance actually in use (debug overlay). */
@@ -423,7 +484,12 @@ export class Renderer {
       }
       this.lastContact.relNearest = relN;
       this.lastContact.latNearest = latN;
-      updateLaps(this.lapTracker, travelDistance, dt);
+      const lapEvent = updateLaps(this.lapTracker, travelDistance, dt);
+      if (lapEvent.crossed && this.settings.trackRotation === 'auto') {
+        // A lap boundary is the clean moment for a track change: route,
+        // map, grid and lap anchors all reset there (next frame).
+        this.courseAdvancePending = true;
+      }
       if (
         this.lapTracker.bestLap !== null &&
         this.lapTracker.bestLap < this.bestLapSaved
@@ -442,11 +508,32 @@ export class Renderer {
     const palette = paletteAt(minutes);
     const camZ = scenePosition(travelDistance, this.route);
     const arcade = this.settings.mode === 'arcade';
+    // Track rotation triggers (Phase 13.3): arcade fires on the lap
+    // crossing (flagged in stepSim, handled here at the top of the frame so
+    // the rebuild + re-anchor land before the sim step); screensaver fires
+    // every 2 simulated days. Both rotate the effective course only.
+    if (this.courseAdvancePending) {
+      this.courseAdvancePending = false;
+      this.advanceCourse();
+    } else if (!arcade && this.settings.trackRotation === 'auto') {
+      if (this.lastClockMinutes !== null) {
+        let dm = minutes - this.lastClockMinutes;
+        if (dm < 0) dm += 1440; // midnight wrap
+        if (this.rotationTimer.add(dm)) this.advanceCourse();
+      }
+      this.lastClockMinutes = minutes;
+    } else {
+      this.lastClockMinutes = null;
+    }
+    if (this.courseToastT > 0) {
+      this.courseToastT = Math.max(0, this.courseToastT - dt);
+    }
     // Pending re-anchor (mode/course switch, QA `?dist=`) runs *before*
     // the sim step: after a course swap the lap tracker must never see a
     // step against the stale route length.
     if (this.lapsResetPending) {
-      this.reanchorLaps(travelDistance);
+      this.reanchorLaps(travelDistance, this.regridPending);
+      this.regridPending = false;
       this.lapsResetPending = false;
     }
     // Fixed-timestep sim (backlog #4): physics integrates at 120 Hz
@@ -642,7 +729,12 @@ export class Renderer {
       s.lapTime = this.lapTracker.lapTime;
       s.bestLap = this.lapTracker.bestLap;
       s.mapProgress = wrapMod(camZ + PLAYER_Z, this.route.length) / this.route.length;
-      s.courseName = courseById(this.settings.course).name;
+      const course = courseById(this.effectiveCourseId());
+      s.courseName = course.name;
+      s.toast =
+        this.courseToastT > 0
+          ? `NOW ENTERING ${course.name.toUpperCase()}`
+          : null;
       const race = racePosition(travelDistance + PLAYER_Z, this.rivals);
       s.pos = race.pos;
       s.field = race.field;
@@ -654,6 +746,8 @@ export class Renderer {
     this.hudState.lap = this.lapTracker.laps + 1;
     this.hudState.pos = this.hudScratch.pos;
     this.hudState.field = this.hudScratch.field;
+    this.hudState.courseId = this.effectiveCourseId();
+    this.hudState.routeLength = this.route.length;
   }
 
   /**

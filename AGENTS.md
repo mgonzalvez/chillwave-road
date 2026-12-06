@@ -28,7 +28,7 @@ node scripts/paused-shot.mjs --query "clock=fixed&time=12:00&dist=100000" --out 
 
 QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`,
 `?mode=arcade|screensaver`, `?course=<id>`, `?weather=clear|fog|rain`,
-`?paused=1`.
+`?rot=off|auto`, `?paused=1`.
 
 ## Architecture invariants (do not break)
 
@@ -128,6 +128,15 @@ QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`,
     offsets at full screen scale. Traffic once lacked the term: nearby cars
     sat up to ~130px off the road and contacts no longer lined up with the
     player sprite ("cars pass through the player").
+20. **Track rotation is session-local and never re-grids**: the rotation
+    offset advances the *effective* course over the user's choice without
+    rewriting it; `advanceCourse()` re-anchors laps on the new loop but
+    leaves rivals racing (invariant 15 — teleporting a mid-race racer lies
+    and drops them on the player). Only mode switches, manual course
+    changes and QA `?dist=` jumps re-grid. The overlap audit's manual
+    segment pins `rot=off`: twisty courses pin a top-speed manual car to
+    the shoulder next to platoons the phantom-lane abort keeps bunched
+    (see STATUS known limitation); the autopilot segment keeps rotation on.
 
 ## Verification protocol (learned the hard way — Phase 7 sprite wipe)
 

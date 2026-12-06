@@ -72,6 +72,8 @@ export interface HudState {
   /** Race position and field size (arcade rivals). */
   pos: number;
   field: number;
+  /** Transient centred banner (e.g. track rotation), null = none. */
+  toast: string | null;
 }
 
 const PANEL_BG = '#0a0e16';
@@ -155,6 +157,21 @@ export class Hud {
     if (this.showSpeedo) this.paintSpeedo(s);
     if (this.showTacho) this.paintTacho(s);
     this.paintLapStrip(s);
+    this.paintToast(s);
+  }
+
+  /** Transient centred banner over everything (track rotation). */
+  private paintToast(s: HudState): void {
+    const text = s.toast;
+    if (!text) return;
+    const ctx = this.ctx;
+    const tw = textWidth(text);
+    const w = tw + 14;
+    const h = 13;
+    const x = Math.round((this.width - w) / 2);
+    const y = 5;
+    this.panel(x, y, w, h);
+    drawText(ctx, x + 7, y + 4, text, PANEL_ACCENT);
   }
 
   /** Panel helper: translucent dark plate with a 1px light border. */

@@ -81,6 +81,10 @@ export class ChillwaveApp {
     if (weather === 'clear' || weather === 'fog' || weather === 'rain') {
       this.settings.weather = weather;
     }
+    // QA hook: force track rotation (off for lap-seam/lap-count gates that
+    // must not have the track advance under them).
+    const rot = query.get('rot');
+    if (rot === 'off' || rot === 'auto') this.settings.trackRotation = rot;
 
     this.renderer = new Renderer(this.settings);
     this.clock = new SimClock(

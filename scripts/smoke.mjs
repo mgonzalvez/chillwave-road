@@ -248,8 +248,10 @@ try {
   await bgPage.close();
 
   // ---- Phase 10: arcade HUD, laps, finish furniture -----------------------
-  // 17. Arcade mode: HUD drawn + lap counted across the seam.
-  await page.goto(`http://127.0.0.1:${PORT}/?mode=arcade&clock=fixed&time=12:00&dist=153200`, { waitUntil: 'load' });
+  // 17. Arcade mode: HUD drawn + lap counted across the seam. Rotation is
+  // pinned off here: with auto, the seam crossing advances the track and
+  // re-anchors laps (that path has its own gate below).
+  await page.goto(`http://127.0.0.1:${PORT}/?mode=arcade&clock=fixed&time=12:00&dist=153200&rot=off`, { waitUntil: 'load' });
   await page.waitForTimeout(1500);
   const lapState = await page.evaluate(() => window.__cwrLaps);
   check('arcade: lap counts across the seam', lapState && lapState.laps >= 1, JSON.stringify({ laps: lapState?.laps }));
@@ -343,6 +345,18 @@ try {
   const raceState = await page.evaluate(() => window.__cwrHud);
   check('arcade: position counter populated', raceState && raceState.field === 5 && raceState.pos >= 1 && raceState.pos <= 5, JSON.stringify(raceState));
   check('arcade: player reaches cruise (no leader-match deadlock)', raceState && raceState.kph > 100, `kph=${raceState?.kph}`);
+
+  // ---- Phase 13.3: track rotation (arcade fires on the lap seam) --------
+  await page.goto(`http://127.0.0.1:${PORT}/?mode=arcade&clock=fixed&time=12:00`, { waitUntil: 'load' });
+  await page.waitForTimeout(500);
+  const rot0 = await page.evaluate(() => window.__cwrHud);
+  check('rotation: QA exposes course + route length', !!rot0 && !!rot0.courseId && rot0.routeLength > 10000, JSON.stringify(rot0));
+  // Park just short of the seam and drive through it: the lap crossing must
+  // advance the track (offset 1), re-anchor laps, and re-form the grid.
+  await page.goto(`http://127.0.0.1:${PORT}/?mode=arcade&clock=fixed&time=12:00&dist=${Math.round(rot0.routeLength - 2500)}`, { waitUntil: 'load' });
+  await page.waitForTimeout(4000);
+  const rot1 = await page.evaluate(() => window.__cwrHud);
+  check('rotation: lap seam advances the track', !!rot1 && rot1.courseId !== rot0.courseId && rot1.lap === 1, JSON.stringify({ before: rot0?.courseId, after: rot1?.courseId, lap: rot1?.lap }));
 
   // Course select persists and changes the route.
   await page.evaluate(() => document.activeElement && document.activeElement.blur());

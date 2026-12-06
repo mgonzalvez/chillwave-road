@@ -125,6 +125,25 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     cb.onChange({ course: profile.value as Settings['course'] });
   });
 
+  // Track rotation -------------------------------------------------------
+  const rotation = document.createElement('select');
+  rotation.setAttribute('aria-label', 'Track rotation');
+  for (const [v, t] of [
+    ['auto', 'Auto'],
+    ['off', 'Off'],
+  ] as const) {
+    const opt = document.createElement('option');
+    opt.value = v;
+    opt.textContent = t;
+    rotation.append(opt);
+  }
+  rotation.title =
+    'Auto: arcade changes track each lap, screensaver every 2 simulated days';
+  rotation.addEventListener('change', () => {
+    interact();
+    cb.onChange({ trackRotation: rotation.value as Settings['trackRotation'] });
+  });
+
   // Weather -------------------------------------------------------------
   const weather = document.createElement('select');
   weather.setAttribute('aria-label', 'Weather');
@@ -314,6 +333,7 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     row('Time mode', mode),
     scrubRow,
     row('Course', profile),
+    row('Track rotation', rotation),
     row('Detail', detail),
     row('Target fps', fps),
     row('Traffic', density),
@@ -340,6 +360,7 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     scrub.value = String(Math.round(s.timeMinutes / 5) * 5);
     scrubReadout.textContent = formatClock(s.timeMinutes);
     profile.value = s.course;
+    rotation.value = s.trackRotation;
     weather.value = s.weather;
     detail.value = s.detail;
     fps.value = String(s.targetFps);
