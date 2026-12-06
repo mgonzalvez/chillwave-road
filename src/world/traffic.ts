@@ -12,6 +12,7 @@
 
 import { createRng, type Rng } from './seededRandom';
 import { wrapMod } from '../math/interpolation';
+import { PLAYER_WORLD_L, VEHICLE_WORLD_L } from './carSizes';
 
 export const LANE_OFFSETS = [-0.7, -0.25, 0.25, 0.7] as const;
 export const LANES = 4;
@@ -37,6 +38,11 @@ export interface TrafficVehicle {
   changeCooldown: number;
   /** Lane a change originated from (for in-flight aborts). */
   changeFrom: number;
+  /** Rival racers only (Phase 11): display name; doubles as the
+   *  "do not recycle" flag (teleporting a racer breaks race honesty). */
+  name?: string;
+  /** Rival racers only: monotonic distance raced (laps + position). */
+  total?: number;
 }
 
 export const VEHICLE_CLASSES = 7;
@@ -61,6 +67,22 @@ const FOLLOW_GAP = 2200;
 const OVERTAKE_GAP = 6500;
 const MIN_LANE_GAP = 4200;
 const LANE_LERP = 1.6; // lane units per second
+
+/** Hard collision geometry (Phase 11 ghosting guard). */
+/** Lateral overlap (R units) below which two sprites can interpenetrate. */
+export const TOUCH_LAT = 0.26;
+/** Longitudinal contact: rear cars may never close within this fraction of
+ *  the summed half-lengths (sprites just touch, never overlap). */
+export const MIN_GAP_FACTOR = 0.92;
+/** Longitudinal window for in-flight lane-change aborts. */
+const SWEEP_ABORT_GAP = 2600;
+/** Lateral closeness (R units) during which a sweep abort can fire. */
+const SWEEP_ABORT_LAT = 0.22;
+
+function minGapFor(a: number, b: number): number {
+  return ((VEHICLE_WORLD_L[a] + VEHICLE_WORLD_L[b]) / 2) * MIN_GAP_FACTOR;
+}
+const PLAYER_MIN_GAP = ((PLAYER_WORLD_L + VEHICLE_WORLD_L[0]) / 2) * MIN_GAP_FACTOR;
 
 /**
  * Create `count` vehicles deterministically. Creating with a larger count
@@ -287,4 +309,115 @@ export function updateTraffic(
       }
     }
   }
+
+  resolveHardOverlaps(vehicles, routeLength, opts?.player, moveBetweenLanes);
+}
+
+/**
+ * Hard pairwise overlap resolution (Phase 11 ghosting guard).
+ *
+ * The soft car-following lerp above is deliberately smooth, which leaves
+ * two ghosting paths open: a follower's speed lags a hard-braking leader
+ * long enough for the sprites to interpenetrate, and two lane changes
+ * sweeping into the same gap only get their START checked by laneClear.
+ * This pass runs after integration and makes overlap impossible by
+ * invariant (unit-tested):
+ *
+ *  - lateral touch (TOUCH_LAT) + longitudinal overlap beyond the summed
+ *    half-lengths: the rear car's speed clamps to the leader's and its
+ *    position clamps to the contact distance (no soft lerp, no overlap);
+ *  - a lane change in flight while another car is laterally close and
+ *    longitudinally near: the sweep aborts back to its origin lane.
+ *
+ * The player (passed as a phantom) participates as a virtual vehicle, so
+ * traffic can never ram the player from behind either — that gap was the
+ * old "traffic sim owns it" blind spot in resolvePlayerContacts.
+ */
+function resolveHardOverlaps(
+  vehicles: TrafficVehicle[],
+  routeLength: number,
+  player: { pos: number; speed: number; laneOff: number } | undefined,
+  moveBetweenLanes: (i: number, from: number, to: number) => void,
+): void {
+  // Clamp chains: pushing a car behind leader X can move it forward into
+  // leader Y. Iterate until quiescent (a couple of passes at fleet scale).
+  for (let pass = 0; pass < 3; pass++) {
+    if (!resolveHardOverlapsOnce(vehicles, routeLength, player, moveBetweenLanes)) break;
+  }
+}
+
+function resolveHardOverlapsOnce(
+  vehicles: TrafficVehicle[],
+  routeLength: number,
+  player: { pos: number; speed: number; laneOff: number } | undefined,
+  moveBetweenLanes: (i: number, from: number, to: number) => void,
+): boolean {
+  let changed = false;
+  const n = vehicles.length;
+  for (let i = 0; i < n; i++) {
+    const a = vehicles[i];
+    for (let j = i + 1; j < n; j++) {
+      const b = vehicles[j];
+      if (Math.abs(a.laneOff - b.laneOff) >= TOUCH_LAT) continue;
+      const gapAB = wrapMod(b.pos - a.pos, routeLength);
+      const gapBA = wrapMod(a.pos - b.pos, routeLength);
+      const minGap = minGapFor(a.cls, b.cls);
+      if (gapAB < minGap) {
+        // b leads: clamp a behind it.
+        a.speed = Math.min(a.speed, b.speed);
+        a.pos = wrapMod(b.pos - minGap, routeLength);
+        a.following = true;
+        changed = true;
+      } else if (gapBA < minGap) {
+        // a leads: clamp b behind it.
+        b.speed = Math.min(b.speed, a.speed);
+        b.pos = wrapMod(a.pos - minGap, routeLength);
+        b.following = true;
+        changed = true;
+      } else if (
+        Math.min(gapAB, gapBA) < SWEEP_ABORT_GAP &&
+        Math.abs(a.laneOff - b.laneOff) < SWEEP_ABORT_LAT
+      ) {
+        changed = abortSweep(a, i, moveBetweenLanes) || changed;
+        changed = abortSweep(b, j, moveBetweenLanes) || changed;
+      }
+    }
+    // The player as a virtual vehicle: no traffic car may overlap the
+    // player's sprite from behind (phantom-brake lag) or sweep into it.
+    if (player && Math.abs(a.laneOff - player.laneOff) < TOUCH_LAT) {
+      const gapP = wrapMod(player.pos - a.pos, routeLength);
+      const gapPa = wrapMod(a.pos - player.pos, routeLength);
+      if (gapP < PLAYER_MIN_GAP) {
+        a.speed = Math.min(a.speed, player.speed);
+        a.pos = wrapMod(player.pos - PLAYER_MIN_GAP, routeLength);
+        a.following = true;
+        changed = true;
+      } else if (gapPa < PLAYER_MIN_GAP) {
+        a.pos = wrapMod(player.pos + PLAYER_MIN_GAP, routeLength);
+        changed = true;
+      } else if (
+        Math.min(gapP, gapPa) < SWEEP_ABORT_GAP &&
+        Math.abs(a.laneOff - player.laneOff) < SWEEP_ABORT_LAT
+      ) {
+        changed = abortSweep(a, i, moveBetweenLanes) || changed;
+      }
+    }
+  }
+  return changed;
+}
+
+/** Revert a lane change that is in flight (sweep abort). */
+function abortSweep(
+  v: TrafficVehicle,
+  idx: number,
+  moveBetweenLanes: (i: number, from: number, to: number) => void,
+): boolean {
+  // laneTarget is a lane INDEX; compare against its lateral offset.
+  if (Math.abs(v.laneOff - LANE_OFFSETS[v.laneTarget]) <= 0.001) return false;
+  if (v.lane === v.changeFrom) return false; // already reverting: let it finish
+  moveBetweenLanes(idx, v.lane, v.changeFrom);
+  v.lane = v.changeFrom;
+  v.laneTarget = v.changeFrom;
+  v.changeCooldown = 2.5;
+  return true;
 }
