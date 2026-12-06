@@ -10,8 +10,6 @@
  */
 
 import { wrapMod } from '../math/interpolation';
-import { generateCurves, generateElevations } from './terrain';
-import { createRng } from './seededRandom';
 
 export interface Route {
   segmentCount: number;
@@ -24,27 +22,6 @@ export interface Route {
   curves: Float64Array;
   /** Elevation per segment, world units above the datum. */
   elevations: Float64Array;
-}
-
-export interface RouteOptions {
-  seed: number;
-  segmentCount: number;
-  segmentLength: number;
-  dashPeriod: number;
-  maxCurve: number;
-  hillAmps: readonly [number, number, number];
-}
-
-export function createRoute(o: RouteOptions): Route {
-  const rng = createRng(o.seed);
-  return {
-    segmentCount: o.segmentCount,
-    segmentLength: o.segmentLength,
-    dashPeriod: o.dashPeriod,
-    length: o.segmentCount * o.segmentLength,
-    curves: generateCurves(rng, o.segmentCount, o.maxCurve),
-    elevations: generateElevations(rng, o.segmentCount, o.hillAmps),
-  };
 }
 
 /** Camera / scene position within the loop, in [0, route.length). */
@@ -60,7 +37,7 @@ export function segmentIndexAt(position: number, route: Route): number {
 /**
  * Lane-dash phase for a world Z coordinate: true while a dash is drawn.
  * Continuous across the loop seam because route.length % dashPeriod === 0
- * (enforced by createRoute's callers + tests).
+ * (enforced by courses + tests).
  */
 export function isDashOn(worldZ: number, route: Route): boolean {
   return Math.floor(worldZ / route.dashPeriod) % 2 === 0;

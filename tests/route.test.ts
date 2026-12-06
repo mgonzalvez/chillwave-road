@@ -1,24 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createRoute,
   elevationAt,
   groundShadePhase,
   isDashOn,
   scenePosition,
   segmentIndexAt,
 } from '../src/world/route';
-import { ROAD, TERRAIN, DEFAULTS } from '../src/config';
+import { buildCourse } from '../src/world/courses';
 
-const route = createRoute({
-  seed: DEFAULTS.worldSeed,
-  segmentCount: ROAD.segmentCount,
-  segmentLength: ROAD.segmentLength,
-  dashPeriod: ROAD.dashPeriod,
-  maxCurve: TERRAIN.maxCurve,
-  hillAmps: TERRAIN.hillAmps,
-});
+const route = buildCourse('sunset-sprint').route;
 
-describe('createRoute', () => {
+describe('course route', () => {
   it('loop length is an exact multiple of every marking period', () => {
     // Required for seam-continuous markings (dash + ground shading).
     expect(route.length % route.dashPeriod).toBe(0);

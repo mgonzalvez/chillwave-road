@@ -7,11 +7,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import { computeFrames, type SegmentFrame } from '../src/render/road';
-import { createRoute } from '../src/world/route';
+import { buildCourse } from '../src/world/courses';
 import { createFeatures } from '../src/world/features';
 import { createRng } from '../src/world/seededRandom';
 import { createProjectionParams } from '../src/math/projection';
-import { DEFAULTS, FEATURES, PROJECTION, ROAD, TERRAIN } from '../src/config';
+import { DEFAULTS, FEATURES, PROJECTION, ROAD } from '../src/config';
 
 const params = createProjectionParams(384, 216, {
   fieldOfView: PROJECTION.fieldOfView,
@@ -20,14 +20,7 @@ const params = createProjectionParams(384, 216, {
   horizonFraction: PROJECTION.horizonFraction,
 });
 
-const route = createRoute({
-  seed: DEFAULTS.worldSeed,
-  segmentCount: ROAD.segmentCount,
-  segmentLength: ROAD.segmentLength,
-  dashPeriod: ROAD.dashPeriod,
-  maxCurve: TERRAIN.maxCurve,
-  hillAmps: TERRAIN.hillAmps,
-});
+const route = buildCourse('sunset-sprint').route;
 
 const features = createFeatures(
   createRng(DEFAULTS.worldSeed + 1),

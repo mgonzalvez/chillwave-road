@@ -19,6 +19,7 @@ import { createDebugOverlay, type DebugOverlay } from './debug/overlay';
 import { Renderer } from './render/renderer';
 import { SimClock, formatClock } from './sim/clock';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
+import { COURSE_IDS, type CourseId } from './world/courses';
 
 const UI_HIDE_MS = 3000;
 
@@ -68,6 +69,11 @@ export class ChillwaveApp {
     // QA hook: force the drive mode without touching persisted settings.
     const mode = query.get('mode');
     if (mode === 'screensaver' || mode === 'arcade') this.settings.mode = mode;
+    // QA hook: force a course for map/road screenshots.
+    const course = query.get('course');
+    if (course && COURSE_IDS.includes(course as CourseId)) {
+      this.settings.course = course as CourseId;
+    }
 
     this.renderer = new Renderer(this.settings);
     this.clock = new SimClock(

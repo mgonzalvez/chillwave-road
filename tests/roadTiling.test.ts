@@ -14,9 +14,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import { computeFrames, segmentRowRange, type SegmentFrame } from '../src/render/road';
-import { createRoute } from '../src/world/route';
+import { buildCourse } from '../src/world/courses';
 import { createProjectionParams } from '../src/math/projection';
-import { PROJECTION, ROAD, ROAD_PROFILES } from '../src/config';
+import { PROJECTION, ROAD } from '../src/config';
+import { COURSE_IDS, type CourseId } from '../src/world/courses';
 
 const params = createProjectionParams(384, 216, {
   fieldOfView: PROJECTION.fieldOfView,
@@ -25,16 +26,8 @@ const params = createProjectionParams(384, 216, {
   horizonFraction: PROJECTION.horizonFraction,
 });
 
-function framesFor(profile: keyof typeof ROAD_PROFILES, camZ: number): SegmentFrame[] {
-  const prof = ROAD_PROFILES[profile];
-  const route = createRoute({
-    seed: 1992,
-    segmentCount: ROAD.segmentCount,
-    segmentLength: ROAD.segmentLength,
-    dashPeriod: ROAD.dashPeriod,
-    maxCurve: prof.maxCurve,
-    hillAmps: prof.hillAmps,
-  });
+function framesFor(course: CourseId, camZ: number): SegmentFrame[] {
+  const route = buildCourse(course).route;
   const out: SegmentFrame[] = [];
   computeFrames(
     {
@@ -51,8 +44,8 @@ function framesFor(profile: keyof typeof ROAD_PROFILES, camZ: number): SegmentFr
   return out;
 }
 
-function checkTiling(profile: keyof typeof ROAD_PROFILES, camZ: number): void {
-  const frames = framesFor(profile, camZ);
+function checkTiling(course: CourseId, camZ: number): void {
+  const frames = framesFor(course, camZ);
   let prevEnd = params.horizonY + 1;
   let prevRowEnd = -1;
   let first = true;
@@ -85,10 +78,10 @@ function checkTiling(profile: keyof typeof ROAD_PROFILES, camZ: number): void {
 }
 
 describe('road row tiling', () => {
-  for (const profile of ['straight', 'gentle-winding', 'curvy'] as const) {
+  for (const course of COURSE_IDS) {
     for (const camZ of [0, 1, 7300, 20000, 51500, 100000, 153599]) {
-      it(`chains exactly for ${profile} at camZ=${camZ}`, () => {
-        checkTiling(profile, camZ);
+      it(`chains exactly for ${course} at camZ=${camZ}`, () => {
+        checkTiling(course, camZ);
       });
     }
   }

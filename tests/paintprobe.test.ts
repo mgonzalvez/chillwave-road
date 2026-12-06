@@ -10,10 +10,11 @@ import { describe, expect, it } from 'vitest';
 import { computeFrames, type SegmentFrame } from '../src/render/road';
 import { paintSegmentSprites } from '../src/render/roadside';
 import { createFeatures } from '../src/world/features';
-import { createRoute } from '../src/world/route';
+import { buildCourse } from '../src/world/courses';
 import { createRng } from '../src/world/seededRandom';
 import { createProjectionParams } from '../src/math/projection';
-import { PROJECTION, ROAD, ROAD_PROFILES, type RoadProfile } from '../src/config';
+import { PROJECTION, ROAD } from '../src/config';
+import { COURSE_IDS } from '../src/world/courses';
 
 function stubCanvas(w: number, h: number) {
   return { width: w, height: h } as unknown as HTMLCanvasElement;
@@ -49,18 +50,10 @@ const sprites = {
 };
 
 describe('painter probe', () => {
-  for (const profile of ['straight', 'gentle-winding', 'curvy'] as RoadProfile[]) {
+  for (const course of COURSE_IDS) {
     for (const camZ of [0, 7300, 20000, 51500, 100000, 153599]) {
-      it(`blits visible roadside features for ${profile} at camZ=${camZ}`, () => {
-        const prof = ROAD_PROFILES[profile];
-        const route = createRoute({
-          seed: 1992,
-          segmentCount: ROAD.segmentCount,
-          segmentLength: ROAD.segmentLength,
-          dashPeriod: ROAD.dashPeriod,
-          maxCurve: prof.maxCurve,
-          hillAmps: prof.hillAmps,
-        });
+      it(`blits visible roadside features for ${course} at camZ=${camZ}`, () => {
+        const route = buildCourse(course).route;
         const features = createFeatures(
           createRng(1993),
           route,
@@ -86,7 +79,7 @@ describe('painter probe', () => {
         for (let k = 0; k < n; k++) paintSegmentSprites(ctx, params, sprites, frames[k], 0, 0);
 
         const onScreen = calls.filter((c) => c.x > -20 && c.x < 400 && c.y > -20 && c.y < 240);
-        expect(onScreen.length, `no on-screen sprite blits at ${profile}/${camZ}`).toBeGreaterThan(0);
+        expect(onScreen.length, `no on-screen sprite blits at ${course}/${camZ}`).toBeGreaterThan(0);
       });
     }
   }

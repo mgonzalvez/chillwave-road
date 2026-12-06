@@ -10,13 +10,13 @@
  * night lighting follows each phase without per-frame rasterisation cost.
  */
 
-import { DEFAULTS, DETAIL_PRESETS, FEATURES, PROJECTION, ROAD, ROAD_PROFILES } from '../config';
+import { DEFAULTS, DETAIL_PRESETS, FEATURES, PROJECTION, ROAD } from '../config';
 import { clamp, wrapMod } from '../math/interpolation';
 import type { Settings } from '../settings';
 import { createProjectionParams, type ProjectionParams } from '../math/projection';
 import { createRng } from '../world/seededRandom';
 import { createFeatures, type RoadsideFeature } from '../world/features';
-import { createRoute, elevationAt, scenePosition, segmentIndexAt, type Route } from '../world/route';
+import { elevationAt, scenePosition, segmentIndexAt, type Route } from '../world/route';
 import { mixColors, paletteAt, skylinePaletteKey, type Palette } from './palette';
 import { computeFrames, paintSegmentRows, type SegmentFrame } from './road';
 import { paintSegmentSprites } from './roadside';
@@ -45,7 +45,7 @@ import {
   type VehicleSprite,
 } from './vehicles';
 import { createLapTracker, updateLaps, type LapTracker } from '../sim/laps';
-import { buildRouteMap, type RouteMap } from '../world/routeMap';
+import { buildCourse, courseById, type CourseRoute } from '../world/courses';
 import { Hud, gearFor, speedToKph, type HudState } from './hud';
 import { GANTRY_HEIGHT, GANTRY_WIDTH, buildGantry } from './gantry';
 import { loadRecords, saveRecords } from '../controls/storage';
@@ -69,7 +69,7 @@ interface Cloud {
 
 export class Renderer {
   route!: Route;
-  private routeMap!: RouteMap;
+  private courseRoute!: CourseRoute;
   readonly params: ProjectionParams;
   private features!: RoadsideFeature[][];
   private readonly sprites: SpriteSet;
@@ -101,6 +101,7 @@ export class Renderer {
   readonly hudState = { drawn: false, kph: 0, lap: 1 };
   private readonly hudScratch: HudState = {
     kph: 0, gear: 1, rpm: 0, lap: 1, lapTime: 0, bestLap: null, mapProgress: 0,
+    courseName: '',
   };
   private readonly playerState: PlayerState = (() => {
     // Start centred in a lane, not straddling the double yellow.
@@ -141,7 +142,7 @@ export class Renderer {
     this.initWorld();
     this.skyline = this.buildSkylineFor(paletteAt(720));
     this.vehicleSprites = buildVehicleSprites();
-    this.hud = new Hud(this.params.width, this.params.height, this.routeMap);
+    this.hud = new Hud(this.params.width, this.params.height, this.courseRoute.map);
     const records = loadRecords();
     this.bestLapSaved = records.bestLapSeconds ?? Number.POSITIVE_INFINITY;
     this.lapTracker = createLapTracker(this.route.length, 0, records.bestLapSeconds);
@@ -160,16 +161,11 @@ export class Renderer {
    * profiles only changes curvature.
    */
   private initWorld(): void {
-    const profile = ROAD_PROFILES[this.settings.roadProfile];
-    this.route = createRoute({
-      seed: DEFAULTS.worldSeed,
-      segmentCount: ROAD.segmentCount,
-      segmentLength: ROAD.segmentLength,
-      dashPeriod: ROAD.dashPeriod,
-      maxCurve: profile.maxCurve,
-      hillAmps: profile.hillAmps,
-    });
-    this.routeMap = buildRouteMap(this.route);
+    // Courses (Phase 11): the designed top-down loop drives both the 3D
+    // curvature and the map; elevation phases come from the course seed.
+    const profile = courseById(this.settings.course);
+    this.courseRoute = buildCourse(this.settings.course);
+    this.route = this.courseRoute.route;
     this.features = createFeatures(
       createRng(DEFAULTS.worldSeed + 1),
       this.route,
@@ -218,9 +214,10 @@ export class Renderer {
   applySettings(s: Settings): void {
     const prev = this.settings;
     this.settings = s;
-    if (s.roadProfile !== prev.roadProfile || s.detail !== prev.detail) {
+    if (s.course !== prev.course || s.detail !== prev.detail) {
       this.initWorld();
-      this.hud?.setMap(this.routeMap);
+      this.hud?.setMap(this.courseRoute.map);
+      this.hud?.markDirty();
     }
     if (s.trafficDensity !== prev.trafficDensity) {
       this.traffic = this.allTraffic.slice(0, s.trafficDensity);
@@ -487,6 +484,7 @@ export class Renderer {
       s.lapTime = this.lapTracker.lapTime;
       s.bestLap = this.lapTracker.bestLap;
       s.mapProgress = wrapMod(camZ + PLAYER_Z, this.route.length) / this.route.length;
+      s.courseName = courseById(this.settings.course).name;
       this.hud.update(s, dt);
       ctx.drawImage(this.hud.canvas, 0, 0);
     }

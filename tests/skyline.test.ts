@@ -7,17 +7,11 @@ import {
   SKYLINE_PATTERN_WIDTH,
 } from '../src/render/skyline';
 import { createRng } from '../src/world/seededRandom';
-import { createRoute } from '../src/world/route';
-import { DEFAULTS, ROAD, TERRAIN } from '../src/config';
+import { buildCourse } from '../src/world/courses';
+import { DEFAULTS, ROAD } from '../src/config';
+import { courseById } from '../src/world/courses';
 
-const route = createRoute({
-  seed: DEFAULTS.worldSeed,
-  segmentCount: ROAD.segmentCount,
-  segmentLength: ROAD.segmentLength,
-  dashPeriod: ROAD.dashPeriod,
-  maxCurve: TERRAIN.maxCurve,
-  hillAmps: TERRAIN.hillAmps,
-});
+const route = buildCourse('sunset-sprint').route;
 
 describe('generateCityLayout', () => {
   const opts = { minH: 18, maxH: 64, minW: 10, maxW: 26, landmarks: 4 };
@@ -90,7 +84,7 @@ describe('computeCurvatureShift', () => {
 
   it('stays bounded by pxPerCurve * maxCurve', () => {
     const shift = computeCurvatureShift(route.curves, 60, 9);
-    const bound = 9 * TERRAIN.maxCurve + 1e-6;
+    const bound = 9 * courseById('sunset-sprint').maxCurve + 1e-6;
     for (let i = 0; i < shift.length; i++) {
       expect(Math.abs(shift[i])).toBeLessThanOrEqual(bound);
     }

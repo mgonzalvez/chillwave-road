@@ -4,7 +4,8 @@
  */
 
 import type { ClockMode } from './sim/clock';
-import type { DetailLevel, RoadProfile } from './config';
+import type { DetailLevel } from './config';
+import { COURSE_IDS, type CourseId } from './world/courses';
 
 export interface Settings {
   speedMultiplier: number;
@@ -12,7 +13,7 @@ export interface Settings {
   clockMode: ClockMode;
   /** Minutes since midnight; also the simulated start time. */
   timeMinutes: number;
-  roadProfile: RoadProfile;
+  course: CourseId;
   detail: DetailLevel;
   targetFps: 30 | 60;
   stars: boolean;
@@ -40,7 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dayLengthMinutes: 12,
   clockMode: 'simulated',
   timeMinutes: 8 * 60,
-  roadProfile: 'gentle-winding',
+  course: 'sunset-sprint',
   detail: 'high',
   targetFps: 60,
   stars: true,
@@ -87,7 +88,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     dayLengthMinutes: num('dayLengthMinutes', 1, 1440, d.dayLengthMinutes),
     clockMode: enumOf('clockMode', ['simulated', 'fixed', 'system'] as const, d.clockMode),
     timeMinutes: num('timeMinutes', 0, 1439.9, d.timeMinutes),
-    roadProfile: enumOf('roadProfile', ['straight', 'gentle-winding', 'curvy'] as const, d.roadProfile),
+    course: enumOf('course', COURSE_IDS, d.course),
     detail: enumOf('detail', ['low', 'medium', 'high'] as const, d.detail),
     targetFps: oneOf([30, 60] as const)(r['targetFps']) ? (r['targetFps'] as 30 | 60) : d.targetFps,
     stars: bool('stars', d.stars),

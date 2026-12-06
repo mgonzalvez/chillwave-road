@@ -3,18 +3,10 @@ import { GLYPH_H, GLYPH_TABLE, GLYPH_W, hasGlyph, textWidth } from '../src/world
 import { EGG_BILLBOARDS, GENERIC_BILLBOARDS } from '../src/world/billboardContent';
 import { BILLBOARD_VARIANT_COUNT, createFeatures } from '../src/world/features';
 import { createRng } from '../src/world/seededRandom';
-import { createRoute } from '../src/world/route';
-import { ROAD, ROAD_PROFILES } from '../src/config';
+import { COURSE_IDS, buildCourse, courseById } from '../src/world/courses';
 import { sanitizeSettings } from '../src/settings';
 
-const route = createRoute({
-  seed: 1992,
-  segmentCount: ROAD.segmentCount,
-  segmentLength: ROAD.segmentLength,
-  dashPeriod: ROAD.dashPeriod,
-  maxCurve: ROAD_PROFILES['gentle-winding'].maxCurve,
-  hillAmps: ROAD_PROFILES['gentle-winding'].hillAmps,
-});
+const route = buildCourse('sunset-sprint').route;
 
 describe('bitmap font', () => {
   it('covers every character used by billboard content', () => {
@@ -85,46 +77,41 @@ describe('scenery features', () => {
   });
 });
 
-describe('curvy road profile', () => {
-  const curvy = ROAD_PROFILES.curvy;
-
+describe('course curvature', () => {
   it('stays within amplitude bounds and below camera height', () => {
-    const r = createRoute({
-      seed: 1992,
-      segmentCount: ROAD.segmentCount,
-      segmentLength: ROAD.segmentLength,
-      dashPeriod: ROAD.dashPeriod,
-      maxCurve: curvy.maxCurve,
-      hillAmps: curvy.hillAmps,
-    });
-    const bound = curvy.hillAmps[0] + curvy.hillAmps[1] + curvy.hillAmps[2];
+    const course = courseById('hairpin-hollow');
+    const r = buildCourse('hairpin-hollow').route;
+    const bound = course.hillAmps[0] + course.hillAmps[1] + course.hillAmps[2];
     expect(bound).toBeLessThan(1200); // camera height
     for (let i = 0; i < r.segmentCount; i++) {
       expect(Math.abs(r.elevations[i])).toBeLessThanOrEqual(bound + 1e-9);
-      expect(Math.abs(r.curves[i])).toBeLessThanOrEqual(curvy.maxCurve + 1e-9);
-      if (i > 0) expect(Math.abs(r.curves[i] - r.curves[i - 1])).toBeLessThan(0.4);
+      expect(Math.abs(r.curves[i])).toBeLessThanOrEqual(course.maxCurve + 1e-9);
+            // Switchback courses turn in sharply by design; the bound is
+      // "continuous, not a step" (measured peak: hairpin 1.36, others <0.8).
+      if (i > 0) expect(Math.abs(r.curves[i] - r.curves[i - 1])).toBeLessThan(2.0);
     }
   });
 
-  it('joins the loop seam at zero curvature', () => {
-    const r = createRoute({
-      seed: 1992,
-      segmentCount: ROAD.segmentCount,
-      segmentLength: ROAD.segmentLength,
-      dashPeriod: ROAD.dashPeriod,
-      maxCurve: curvy.maxCurve,
-      hillAmps: curvy.hillAmps,
-    });
-    expect(Math.abs(r.curves[0])).toBeLessThan(1e-9);
-    expect(Math.abs(r.curves[r.segmentCount - 1])).toBeLessThan(0.01);
+  it('is seam-continuous: the wrap step is no sharper than an interior one', () => {
+    // Curves come from a closed loop, so there is no seam to pin to zero —
+    // the wrap step must simply be as smooth as any interior step.
+    for (const id of COURSE_IDS) {
+      const r = buildCourse(id).route;
+      const wrap = Math.abs(r.curves[0] - r.curves[r.segmentCount - 1]);
+      let maxInterior = 0;
+      for (let i = 1; i < r.segmentCount; i++) {
+        maxInterior = Math.max(maxInterior, Math.abs(r.curves[i] - r.curves[i - 1]));
+      }
+      expect(wrap).toBeLessThanOrEqual(maxInterior + 1e-9);
+    }
   });
 });
 
-describe('settings with curvy profile', () => {
-  it('accepts and sanitises the new road option', () => {
-    const s = sanitizeSettings({ roadProfile: 'curvy' });
-    expect(s.roadProfile).toBe('curvy');
-    const bad = sanitizeSettings({ roadProfile: 'formula-1' });
-    expect(bad.roadProfile).toBe('gentle-winding');
+describe('settings with courses', () => {
+  it('accepts and sanitises the course option', () => {
+    const s = sanitizeSettings({ course: 'neon-grid' });
+    expect(s.course).toBe('neon-grid');
+    const bad = sanitizeSettings({ course: 'formula-1' });
+    expect(bad.course).toBe('sunset-sprint');
   });
 });

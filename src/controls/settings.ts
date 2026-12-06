@@ -6,6 +6,7 @@
  */
 
 import { DAY_LENGTHS, type Settings } from '../settings';
+import { COURSES } from '../world/courses';
 import { formatClock } from '../sim/clock';
 
 export interface SettingsCallbacks {
@@ -109,22 +110,19 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
   const scrubRow = row('Time of day', scrub);
   scrubRow.append(scrubReadout);
 
-  // Road profile ------------------------------------------------------
+  // Course -------------------------------------------------------------
   const profile = document.createElement('select');
-  profile.setAttribute('aria-label', 'Road profile');
-  for (const [v, t] of [
-    ['straight', 'Mostly straight'],
-    ['gentle-winding', 'Gentle winding'],
-    ['curvy', 'Curvy (alpine)'],
-  ] as const) {
+  profile.setAttribute('aria-label', 'Course');
+  for (const c of COURSES) {
     const opt = document.createElement('option');
-    opt.value = v;
-    opt.textContent = t;
+    opt.value = c.id;
+    opt.textContent = c.name;
+    opt.title = c.tagline;
     profile.append(opt);
   }
   profile.addEventListener('change', () => {
     interact();
-    cb.onChange({ roadProfile: profile.value as Settings['roadProfile'] });
+    cb.onChange({ course: profile.value as Settings['course'] });
   });
 
   // Detail + fps ------------------------------------------------------
@@ -296,7 +294,7 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     row('Day length', dayLen),
     row('Time mode', mode),
     scrubRow,
-    row('Road', profile),
+    row('Course', profile),
     row('Detail', detail),
     row('Target fps', fps),
     row('Traffic', density),
@@ -322,7 +320,7 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     mode.value = s.clockMode;
     scrub.value = String(Math.round(s.timeMinutes / 5) * 5);
     scrubReadout.textContent = formatClock(s.timeMinutes);
-    profile.value = s.roadProfile;
+    profile.value = s.course;
     detail.value = s.detail;
     fps.value = String(s.targetFps);
     togglesSync(toggleInputs.stars, s.stars);

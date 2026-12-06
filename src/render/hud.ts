@@ -15,7 +15,7 @@
 import { HUD as HUD_CFG } from '../config';
 import { formatLapTime } from '../sim/laps';
 import { drawText, textWidth } from '../world/font';
-import type { RouteMap } from '../world/routeMap';
+import type { CourseRoute } from '../world/courses';
 
 // ---------------------------------------------------------------- pure math
 
@@ -67,6 +67,8 @@ export interface HudState {
   bestLap: number | null;
   /** Route progress 0..1 for the map dot. */
   mapProgress: number;
+  /** Course name, labelled under the map inset. */
+  courseName: string;
 }
 
 const PANEL_BG = '#0a0e16';
@@ -83,7 +85,7 @@ export class Hud {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly width: number;
   private readonly height: number;
-  private map: RouteMap | null;
+  private map: CourseRoute['map'] | null;
   private showSpeedo = true;
   private showTacho = true;
   private showMap = true;
@@ -91,7 +93,7 @@ export class Hud {
   private dirty = true;
   private state: HudState | null = null;
 
-  constructor(width: number, height: number, map: RouteMap | null) {
+  constructor(width: number, height: number, map: CourseRoute['map'] | null) {
     this.width = width;
     this.height = height;
     this.map = map;
@@ -104,7 +106,7 @@ export class Hud {
     this.ctx = ctx;
   }
 
-  setMap(map: RouteMap | null): void {
+  setMap(map: CourseRoute['map'] | null): void {
     this.map = map;
     this.markDirty();
   }
@@ -236,14 +238,14 @@ export class Hud {
   private paintMapPanel(s: HudState): void {
     const ctx = this.ctx;
     const w = 78;
-    const h = 62;
+    const h = 72;
     const x = this.width - w - 4;
     const y = 4;
     this.panel(x, y, w, h);
     if (!this.map) return;
     const pad = 7;
     const iw = w - pad * 2;
-    const ih = h - pad * 2;
+    const ih = h - pad * 2 - 9; // leave a name band at the bottom
     const pts = this.map.points;
     const n = this.map.count;
     // Polyline: every 2nd point is plenty at this size; y is flipped so
@@ -295,6 +297,9 @@ export class Hud {
     const dotY = y + pad + Math.round((1 - pts[idx * 2 + 1]) * ih);
     ctx.fillStyle = NEEDLE;
     ctx.fillRect(dotX - 1, dotY - 1, 3, 3);
+    // Course name band under the circuit.
+    const name = s.courseName.toUpperCase();
+    drawText(ctx, Math.round(x + (w - textWidth(name)) / 2), y + h - 9, name, PANEL_ACCENT);
   }
 
   private paintLapStrip(s: HudState): void {
