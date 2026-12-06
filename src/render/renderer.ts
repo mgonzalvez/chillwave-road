@@ -19,6 +19,15 @@ import { createFeatures, type RoadsideFeature } from '../world/features';
 import { elevationAt, scenePosition, segmentIndexAt, type Route } from '../world/route';
 import { mixColors, paletteAt, skylinePaletteKey, type Palette } from './palette';
 import { computeFrames, paintSegmentRows, resetMarkingChain, type SegmentFrame } from './road';
+import {
+  bucketFleet,
+  paintTrafficBucket,
+  resetRects,
+  trimRects,
+  type TrafficPaint,
+  type VehicleRect,
+} from './trafficRender';
+import { drawPlayerCar, type PlayerPaint } from './playerRender';
 import { paintSegmentSprites } from './roadside';
 import { buildSkyline, computeCurvatureShift, drawSkyline, type SkylineLayers } from './skyline';
 import { createSprites, type SpriteSet } from './sprites';
@@ -50,7 +59,6 @@ import { Hud, gearFor, speedToKph, type HudState } from './hud';
 import {
   buildFogLadder,
   createRainField,
-  fogAlphaFor,
   paintRain,
   updateRainField,
   type FogLadder,
@@ -59,7 +67,6 @@ import {
 import { GANTRY_HEIGHT, GANTRY_WIDTH, buildGantry } from './gantry';
 import { loadRecords, saveRecords } from '../controls/storage';
 import { createRivals, gridRivals, racePosition } from '../world/rivals';
-import { drawText, textWidth } from '../world/font';
 
 /** Gantry spans this many road widths (posts just outside the shoulders). */
 const GANTRY_SPAN = 2.6;
@@ -161,6 +168,28 @@ export class Renderer {
     this.initWorld();
     this.skyline = this.buildSkylineFor(paletteAt(720));
     this.vehicleSprites = buildVehicleSprites();
+    // Paint contexts reused per frame (no per-frame object allocation).
+    this.trafficPaint = {
+      route: this.route,
+      params: this.params,
+      darkness: 0,
+      camX: 0,
+      camZ: 0,
+      camY: 0,
+      fog: null,
+      vehicleSprites: this.vehicleSprites,
+    };
+    this.playerPaint = {
+      route: this.route,
+      params: this.params,
+      sprites: this.playerSprites,
+      state: this.playerState,
+      camZ: 0,
+      camY: 0,
+      camX: 0,
+      darkness: 0,
+      rect: this.playerRect,
+    };
     this.hud = new Hud(this.params.width, this.params.height, this.courseRoute.map);
     const records = loadRecords();
     this.bestLapSaved = records.bestLapSeconds ?? Number.POSITIVE_INFINITY;
@@ -291,18 +320,9 @@ export class Renderer {
    * Screen-space positions of vehicles drawn last frame (diagnostics:
    * tracked frame-to-frame to measure motion smoothness).
    */
-  lastVehiclePositions: {
-    sx: number;
-    sy: number;
-    w: number;
-    h: number;
-    name?: string;
-    key: string;
-    z: number;
-    k: number;
-    t: number;
-    speed: number;
-  }[] = [];
+  lastVehiclePositions: VehicleRect[] = [];
+  private readonly trafficPaint: TrafficPaint;
+  private readonly playerPaint: PlayerPaint;
 
   private visibleTraffic = 0;
 
@@ -517,11 +537,32 @@ export class Renderer {
     const segLen = this.route.segmentLength;
     const baseIndex = Math.floor(camZ / segLen);
     const frac = camZ - baseIndex * segLen;
-    this.bucketTraffic(camZ, frac, n, segLen);
+    this.visibleTraffic = bucketFleet(
+      this.fleet,
+      this.buckets,
+      camZ,
+      frac,
+      n,
+      segLen,
+      this.route.length,
+    );
+    resetRects();
     resetMarkingChain();
-    this.lastVehiclePositions.length = 0;
     // Chase cam: the camera pans partially with the player's lateral offset.
     const camX = arcade ? this.playerState.lateral * this.params.roadHalfWidth * 0.8 : 0;
+    // Refresh the reused paint contexts (no per-frame allocation).
+    const tp = this.trafficPaint;
+    tp.route = this.route;
+    tp.darkness = palette.lampGlow;
+    tp.camX = camX;
+    tp.camZ = camZ;
+    tp.camY = camY;
+    tp.fog = this.fogLadder;
+    const pp = this.playerPaint;
+    pp.camZ = camZ;
+    pp.camY = camY;
+    pp.camX = camX;
+    pp.darkness = palette.lampGlow;
     // The player sits PLAYER_Z ahead of the camera: paint it inside the
     // far→near loop at its own depth bucket so vehicles CLOSER than the
     // chase distance occlude it (drawing it last made nearer cars vanish
@@ -544,10 +585,11 @@ export class Renderer {
         fog,
       );
       if (arcade && frames[k].finishOn) this.drawGantry(ctx, frames[k], camX);
-      this.paintTraffic(ctx, k, camZ, camY, palette.lampGlow, camX);
-      if (arcade && k === kPlayer) this.drawPlayer(ctx, camZ, camY, palette.lampGlow, camX);
+      paintTrafficBucket(ctx, tp, this.buckets[k], k);
+      if (arcade && k === kPlayer) drawPlayerCar(ctx, pp);
     }
-    if (arcade && kPlayer >= n) this.drawPlayer(ctx, camZ, camY, palette.lampGlow, camX);
+    if (arcade && kPlayer >= n) drawPlayerCar(ctx, pp);
+    trimRects(this.lastVehiclePositions);
 
     // Rain streaks over the whole scene, under the HUD.
     if (weather === 'rain' && this.rain) {
@@ -604,280 +646,8 @@ export class Renderer {
     ctx.drawImage(this.gantry, sx, sy, screenW, screenH);
   }
 
-  /**
-   * Headlight pool (night): a widening warm glow projected on the road
-   * AHEAD of a vehicle (up-screen = farther depth). Painted before the
-   * vehicle sprite inside the far→near pass, so nearer segments still
-   * occlude it and the car sits on top of its own light.
-   */
-  private paintHeadlightPool(
-    ctx: CanvasRenderingContext2D,
-    cx: number,
-    sy: number,
-    screenW: number,
-    h: number,
-    darkness: number,
-  ): void {
-    ctx.fillStyle = '#ffd27a';
-    for (let i = 0; i < 3; i++) {
-      const w = Math.max(2, Math.round(screenW * (0.7 + i * 0.55)));
-      const y = Math.round(sy - (i + 1) * h * 0.32);
-      const hh = Math.max(1, Math.round(h * 0.34));
-      ctx.globalAlpha = darkness * 0.11 * (1 - i * 0.22);
-      ctx.fillRect(Math.round(cx - w / 2), y - hh, w, hh);
-    }
-    ctx.globalAlpha = 1;
-  }
 
-  /** Draw the player car (arcade mode): chase view, lean frames, brakes. */
-  private drawPlayer(
-    ctx: CanvasRenderingContext2D,
-    camZ: number,
-    camY: number,
-    darkness: number,
-    camX: number,
-  ): void {
-    const st = this.playerState;
-    const p = this.params;
-    const halfW = p.width / 2;
-    const halfH = p.height / 2;
-    const scale = p.cameraDepth / PLAYER_Z;
-    const segLen = this.route.segmentLength;
-    const nSeg = this.route.segmentCount;
-    const pos = camZ + PLAYER_Z;
-    const seg = wrapMod(Math.floor(pos / segLen), nSeg);
-    const t = (pos - seg * segLen) / segLen;
-    const elevA = this.route.elevations[seg];
-    const elevB = this.route.elevations[(seg + 1) % nSeg];
-    const worldY = elevA + (elevB - elevA) * t;
-    const y = p.horizonY + scale * (camY - worldY) * halfH;
-    // Chase cam: pan the road centre 80% opposite the steer and place the
-    // car at its true lateral offset; the net sprite motion vs the unpanned
-    // centre is the remaining 20% (AGENTS invariant 12). The curve-offset
-    // integrator keeps the car on the road centreline through bends.
-    let xi = 0;
-    let dxi = 0;
-    const pSteps = Math.floor(PLAYER_Z / segLen);
-    for (let i = 0; i < pSteps; i++) {
-      dxi += this.route.curves[(wrapMod(Math.floor(pos / segLen) - pSteps + i + nSeg, nSeg))];
-      xi += dxi;
-    }
-    dxi += this.route.curves[seg]; // row interpolation includes the current curve
-    xi += dxi * ((pos - seg * segLen) / segLen); // linear, matches the rows
-    const x =
-      p.width / 2 - (xi + camX) * scale * halfW +
-      st.lateral * p.roadHalfWidth * scale * halfW;
-    const screenW = Math.max(1, Math.round(this.playerSprites.worldW * scale * halfW));
-    const screenH = Math.max(1, Math.round(this.playerSprites.worldH * scale * halfH));
-    // Bump impulse: damped lateral nudge of the sprite on side contacts.
-    const bumpX =
-      st.bump.dir !== 0
-        ? Math.sin(st.bump.t * 40) * st.bump.mag * 5 * st.bump.dir
-        : 0;
-    const sx = Math.round(x - screenW / 2 + bumpX);
-    const sy = Math.round(y - screenH);
-    this.playerRect.x = sx;
-    this.playerRect.y = sy;
-    this.playerRect.w = screenW;
-    this.playerRect.h = screenH;
 
-    if (darkness > 0.15) {
-      this.paintHeadlightPool(ctx, sx + screenW / 2, sy, screenW, screenH, darkness);
-    }
-    const shadowH = Math.max(1, Math.round(screenH * 0.08));
-    ctx.globalAlpha = 0.28;
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(sx - 1, Math.round(y) - shadowH + 1, screenW + 2, shadowH);
-    ctx.globalAlpha = 1;
-
-    const frame =
-      st.steerVisual < -0.33
-        ? this.playerSprites.day.left
-        : st.steerVisual > 0.33
-          ? this.playerSprites.day.right
-          : this.playerSprites.day.straight;
-    ctx.drawImage(frame, sx, sy, screenW, screenH);
-    if (darkness > 0.02) {
-      const nframe =
-        st.steerVisual < -0.33
-          ? this.playerSprites.night.left
-          : st.steerVisual > 0.33
-            ? this.playerSprites.night.right
-            : this.playerSprites.night.straight;
-      ctx.globalAlpha = darkness;
-      ctx.drawImage(nframe, sx, sy, screenW, screenH);
-      ctx.globalAlpha = 1;
-    }
-
-    if (st.braking) {
-      const u = screenW / this.playerSprites.spriteW;
-      const v = screenH / this.playerSprites.spriteH;
-      ctx.globalAlpha = 0.95;
-      ctx.fillStyle = '#ff5a4a';
-      for (const [tx, ty, tw, th] of this.playerSprites.tailLights) {
-        ctx.fillRect(sx + tx * u, sy + ty * v, tw * u, th * v);
-      }
-      ctx.globalAlpha = 1;
-    }
-  }
-
-  /** Assign visible vehicles to their segment buckets (reused arrays). */
-  private bucketTraffic(camZ: number, frac: number, n: number, segLen: number): void {
-    for (let i = 0; i < n; i++) {
-      if (!this.buckets[i]) this.buckets[i] = [];
-      this.buckets[i].length = 0;
-    }
-    const limit = n * segLen;
-    let visible = 0;
-    for (const v of this.fleet) {
-      const rel = wrapMod(v.pos - camZ, this.route.length);
-      if (rel >= limit) continue;
-      const k = Math.floor((rel + frac) / segLen);
-      if (k >= 0 && k < n) {
-        this.buckets[k].push(v);
-        visible++;
-      }
-    }
-    this.visibleTraffic = visible;
-  }
-
-  /** Draw one bucket far→near inside the segment pass.
-   *
-   *  Vehicle screen geometry is projected DIRECTLY from its depth (rel),
-   *  not from a segment frame: deriving scale/offsets from frames[k] made
-   *  positions flap ±2-3 px whenever the bucket index alternated between
-   *  adjacent frames (the "jittery ghost" bug). The bucket index only
-   *  orders occlusion here, never geometry. */
-  private paintTraffic(
-    ctx: CanvasRenderingContext2D,
-    k: number,
-    camZ: number,
-    camY: number,
-    darkness: number,
-    camX: number,
-  ): void {
-    const bucket = this.buckets[k];
-    if (!bucket || bucket.length === 0) return;
-    const p = this.params;
-    const halfW = p.width / 2;
-    const halfH = p.height / 2;
-    const segLen = this.route.segmentLength;
-    const baseIndex = Math.floor(camZ / segLen);
-    const nSeg = this.route.segmentCount;
-
-    // Farthest first within the bucket.
-    bucket.sort((a, b) => b.pos - a.pos);
-
-    for (const v of bucket) {
-      const sprite = this.vehicleSprites[v.cls][v.color];
-      const rel = wrapMod(v.pos - camZ, this.route.length);
-      if (rel <= 0) continue;
-
-      // Direct projection from depth: continuous by construction.
-      const scale = p.cameraDepth / rel;
-      const steps = Math.floor(rel / segLen);
-      const t2 = (rel - steps * segLen) / segLen;
-      const seg = (baseIndex + steps) % nSeg;
-      const elevA = this.route.elevations[seg];
-      const elevB = this.route.elevations[(seg + 1) % nSeg];
-      const worldY = elevA + (elevB - elevA) * t2;
-      const y = p.horizonY + scale * (camY - worldY) * halfH;
-
-      // Lateral curve offset: re-run the road integrator from the camera to
-      // the vehicle's depth (≤ draw-distance segments; cheap at ≤8 vehicles).
-      let x = 0;
-      let dx = 0;
-      for (let i = 0; i < steps; i++) {
-        dx += this.route.curves[(baseIndex + i) % nSeg];
-        x += dx;
-      }
-      // Match the road rows exactly: linear in t2 with the current
-      // segment's curve already in dx (see computeFrames integrator order).
-      dx += this.route.curves[seg];
-      x += dx * t2;
-
-      // Same chase-cam convention as the road rows: pan opposite the
-      // player's steer, lane offsets at full screen scale. Without the camX
-      // term nearby traffic sat up to ~130px off the road (shoulder/grass)
-      // and contact no longer lined up with the player sprite.
-      const cx =
-        p.width / 2 - (x + camX) * scale * halfW +
-        v.laneOff * p.roadHalfWidth * scale * halfW;
-
-      // LOD clamp: distant cars keep a readable minimum size instead of
-      // vanishing into sub-pixel specks long before the draw distance.
-      // Width scales with halfW (the road's horizontal scale) so cars stay
-      // lane-proportionate at every depth.
-      const s = Math.max(scale, 2 / (sprite.worldH * halfH));
-      const drawH = sprite.worldH * s * halfH;
-      const screenW = Math.max(1, Math.round(sprite.worldW * s * halfW));
-      const h = Math.max(1, Math.round(drawH));
-      const sx = Math.round(cx - screenW / 2);
-      const sy = Math.round(y - h);
-
-      // Headlight pool at night (ahead of the car, on the road).
-      if (darkness > 0.15) {
-        this.paintHeadlightPool(ctx, sx + screenW / 2, sy, screenW, h, darkness);
-      }
-
-      // Ground shadow first, so the vehicle sits on the road.
-      const shadowH = Math.max(1, Math.round(drawH * 0.08));
-      ctx.globalAlpha = 0.28;
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(sx - 1, Math.round(y) - shadowH + 1, screenW + 2, shadowH);
-      ctx.globalAlpha = 1;
-
-      const dayAlpha = 1 - darkness;
-      if (dayAlpha > 0.02) ctx.drawImage(sprite.day, sx, sy, screenW, h);
-      this.lastVehiclePositions.push({
-        sx,
-        sy,
-        w: screenW,
-        h,
-        name: v.name,
-        key: `${v.cls}:${v.color}:${v.lane}`,
-        z: rel,
-        k,
-        t: t2,
-        speed: v.speed,
-      });
-      if (darkness > 0.02) {
-        ctx.globalAlpha = darkness;
-        ctx.drawImage(sprite.night, sx, sy, screenW, h);
-        ctx.globalAlpha = 1;
-        // Taillight glow: two small red cores at the rear corners.
-        const glow = Math.max(1, Math.round(drawH * 0.12));
-        ctx.globalAlpha = darkness * 0.5;
-        ctx.fillStyle = '#ff5a4a';
-        ctx.fillRect(sx, sy + h - glow, glow, glow);
-        ctx.fillRect(sx + screenW - glow, sy + h - glow, glow, glow);
-        ctx.globalAlpha = 1;
-      }
-      // Depth fog on the vehicle body.
-      if (this.fogLadder) {
-        const fa = fogAlphaFor(scale);
-        if (fa > 0.05) {
-          ctx.globalAlpha = fa;
-          ctx.fillStyle = this.fogLadder.color;
-          ctx.fillRect(sx, sy, screenW, h);
-          ctx.globalAlpha = 1;
-        }
-      }
-      // Rival name tags: only once the car is big enough to read.
-      if (v.name !== undefined && screenW >= 10) {
-        const tag = v.name;
-        ctx.globalAlpha = 0.85;
-        drawText(
-          ctx,
-          Math.round(sx + screenW / 2 - textWidth(tag) / 2),
-          sy - 7,
-          tag,
-          '#f2ead8',
-        );
-        ctx.globalAlpha = 1;
-      }
-    }
-  }
 
   /** Pixel-disc sun/moon with palette-driven tint and horizon fade. */
   private drawCelestial(ctx: CanvasRenderingContext2D, palette: Palette): void {
