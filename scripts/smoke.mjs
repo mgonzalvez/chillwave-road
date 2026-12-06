@@ -208,6 +208,13 @@ try {
   });
   check('tree pixels present on canvas (content check)', canopyPixels > 10, `canopy px=${canopyPixels}`);
 
+  // 14c. Traffic presence: after a few seconds of driving several vehicles
+  // must be drawn (guards seed / recycle / LOD-clamp regressions end-to-end).
+  await page.goto(`http://127.0.0.1:${PORT}/?debug=1&clock=fixed&time=12:00&dist=40000`, { waitUntil: 'load' });
+  await page.waitForTimeout(3000);
+  const drawnVehicles = await page.evaluate(() => (window.__cwrVehicles || []).length);
+  check('traffic presence: vehicles drawn after drive', drawnVehicles >= 3, `drawn=${drawnVehicles}`);
+
   // 15. Resize keeps aspect + logical resolution.
   await page.setViewportSize({ width: 1024, height: 768 }); // 4:3
   await page.waitForTimeout(300);

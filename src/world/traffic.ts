@@ -96,7 +96,7 @@ export function seedPositions(vehicles: TrafficVehicle[], routeLength: number): 
   const n = vehicles.length;
   vehicles.forEach((v, i) => {
     v.pos = wrapMod(
-      routeLength * (0.06 + 0.46 * ((i + 0.5) / n)) + rng.range(-3000, 3000),
+      routeLength * (0.02 + 0.96 * ((i + 0.5) / n)) + rng.range(-3000, 3000),
       routeLength,
     );
   });
@@ -196,12 +196,15 @@ export function updateTraffic(
     v.laneOff = Math.abs(d) <= step ? targetOff : v.laneOff + Math.sign(d) * step;
 
     // Recycle: car-following bunches vehicles into platoons, leaving long
-    // empty stretches. Vehicles that fall behind the camera are re-seeded
-    // near the far end of the visible window — invisible there (sub-3px
-    // sprites), so presence never pops and empty stretches disappear.
+    // empty stretches. Vehicles that fall behind the camera — or sit so far
+    // ahead that their sprite is sub-pixel (invisible anyway) — are re-seeded
+    // near the far end of the visible window, so presence never pops and
+    // empty stretches disappear from t=0.
     if (opts?.rng && opts.camZ !== undefined && opts.limit) {
       const rel = wrapMod(v.pos - opts.camZ, routeLength);
-      if (rel > routeLength - 3000) {
+      const behind = rel > routeLength - 3000;
+      const farAhead = rel > opts.limit * 1.15 && rel < routeLength - 3000;
+      if (behind || farAhead) {
         for (let attempt = 0; attempt < 12; attempt++) {
           // Spawn just beyond the visibility threshold (sub-2px sprites for
           // every class: z > 18360): invisible at spawn, readable a few s later.

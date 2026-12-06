@@ -1,36 +1,54 @@
 /**
- * Vehicle sprite factory (v3 Phase 8): rear-view pixel art per class,
- * pre-rendered into offscreen canvases at init (class × colour × day/night).
- * Silhouettes are deliberately distinct at 384×216: sedan, coupe, hatch,
- * pickup, van, semi (trailer), bus.
+ * Procedural vehicle + player sprites (v3 Phase 8, restyled in Phase 9).
+ *
+ * Rear-view pixel-art anatomy shared by every class:
+ *  - tapered silhouette with chamfered corners (no rectangles);
+ *  - vertical paint ramp: sheen (light) at the body top → mid → dark skirt,
+ *    derived from the body colour so every palette reads as lit metal;
+ *  - gradient glass with a 1px reflection streak and side mirrors;
+ *  - bumper band with plate, wheel arches with tire + hub highlight;
+ *  - taillight clusters with a brighter core pixel (and a glow dot at night);
+ *  - class personality: trunk + plate (sedan), tall glass (hatch), roof rails
+ *    (wagon/SUV), full-width tail bar + spoiler (sports), bed cavity (pickup),
+ *    door split (van).
+ *
+ * Everything is drawn once at boot into small offscreen canvases and scaled
+ * with nearest-neighbour at draw time.
  */
 
 import { mixColors } from './palette';
-import { VEHICLE_CLASSES, VEHICLE_COLORS } from '../world/traffic';
 
-export interface VehicleSprite {
+const GLASS_TOP = '#3a4a66';
+const GLASS_MID = '#232e46';
+const GLASS_BOT = '#141c2e';
+const GLASS_STREAK = '#5a6a8a';
+const WHEEL = '#15161c';
+const HUB = '#4a4e58';
+const TAIL_DAY = '#8a2a24';
+const TAIL_DAY_CORE = '#c05a50';
+const TAIL_NIGHT = '#ff5a4a';
+const TAIL_NIGHT_CORE = '#ffd0c0';
+const PLATE = '#c8c8c0';
+const PLATE_EDGE = '#6a6a64';
+
+export const VEHICLE_COLORS = [
+  '#b03a3a', // crimson
+  '#c96a2e', // sunset
+  '#2e8a8a', // teal
+  '#3a5a9a', // navy
+  '#7a3a8a', // plum
+  '#b09a5a', // sand
+  '#5a5f6a', // graphite
+  '#4aa06a', // mint
+] as const;
+
+export type VehicleSprite = {
   day: HTMLCanvasElement;
   night: HTMLCanvasElement;
   /** World dimensions in units (~1 unit = 1 cm). */
   worldW: number;
   worldH: number;
-}
-
-export const BODY_COLORS = [
-  '#b03a3a',
-  '#3a6ab0',
-  '#3aa06a',
-  '#d0d0d8',
-  '#2e2e36',
-  '#d09a3a',
-  '#7a4ab0',
-  '#8a8f98',
-] as const;
-
-const GLASS = '#20283a';
-const WHEEL = '#15161c';
-const TAIL_DAY = '#8a2a24';
-const TAIL_NIGHT = '#ff5a4a';
+};
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
@@ -42,149 +60,248 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   return [c, ctx];
 }
 
-type Draw = (ctx: CanvasRenderingContext2D, body: string, shade: string, light: string, tail: string) => void;
-
-// Sprite pixel dims chosen so aspect matches the world dimensions below;
-// volume cues (roof band, side shading, bumper) keep boxes from reading flat.
-const CLASS_DRAW: Draw[] = [
-  // 0 sedan 24×13
-  (ctx, body, shade, light, tail) => {
-    ctx.fillStyle = light; ctx.fillRect(3, 1, 18, 1); // roof band
-    ctx.fillStyle = GLASS; ctx.fillRect(4, 2, 16, 3); // rear glass
-    ctx.fillStyle = body; ctx.fillRect(0, 5, 24, 6);
-    ctx.fillStyle = shade; ctx.fillRect(0, 5, 1, 6); ctx.fillRect(23, 5, 1, 6); // sides
-    ctx.fillStyle = shade; ctx.fillRect(0, 10, 24, 1); // lower shade
-    ctx.fillStyle = tail; ctx.fillRect(1, 8, 2, 2); ctx.fillRect(21, 8, 2, 2);
-    ctx.fillStyle = WHEEL; ctx.fillRect(2, 11, 4, 2); ctx.fillRect(18, 11, 4, 2);
-  },
-  // 1 coupe 24×12 (low roof, spoiler)
-  (ctx, body, shade, light, tail) => {
-    ctx.fillStyle = shade; ctx.fillRect(2, 2, 20, 1); // spoiler
-    ctx.fillStyle = light; ctx.fillRect(5, 1, 14, 1);
-    ctx.fillStyle = GLASS; ctx.fillRect(6, 2, 12, 2);
-    ctx.fillStyle = body; ctx.fillRect(0, 4, 24, 6);
-    ctx.fillStyle = shade; ctx.fillRect(0, 4, 1, 6); ctx.fillRect(23, 4, 1, 6);
-    ctx.fillStyle = tail; ctx.fillRect(1, 7, 2, 2); ctx.fillRect(21, 7, 2, 2);
-    ctx.fillStyle = WHEEL; ctx.fillRect(2, 10, 4, 2); ctx.fillRect(18, 10, 4, 2);
-  },
-  // 2 hatchback 18×12 (tall glass)
-  (ctx, body, shade, light, tail) => {
-    ctx.fillStyle = light; ctx.fillRect(2, 1, 14, 1);
-    ctx.fillStyle = GLASS; ctx.fillRect(3, 2, 12, 4);
-    ctx.fillStyle = body; ctx.fillRect(0, 6, 18, 4);
-    ctx.fillStyle = shade; ctx.fillRect(0, 6, 1, 4); ctx.fillRect(17, 6, 1, 4);
-    ctx.fillStyle = tail; ctx.fillRect(1, 7, 2, 2); ctx.fillRect(15, 7, 2, 2);
-    ctx.fillStyle = WHEEL; ctx.fillRect(1, 10, 4, 2); ctx.fillRect(13, 10, 4, 2);
-  },
-  // 3 pickup 26×17 (cab over open bed)
-  (ctx, body, shade, light, tail) => {
-    ctx.fillStyle = light; ctx.fillRect(7, 1, 12, 1);
-    ctx.fillStyle = GLASS; ctx.fillRect(8, 2, 10, 3);
-    ctx.fillStyle = body; ctx.fillRect(6, 5, 14, 2);
-    ctx.fillStyle = body; ctx.fillRect(0, 7, 26, 7);
-    ctx.fillStyle = shade; ctx.fillRect(2, 7, 22, 3); // bed interior
-    ctx.fillStyle = shade; ctx.fillRect(0, 7, 1, 7); ctx.fillRect(25, 7, 1, 7);
-    ctx.fillStyle = tail; ctx.fillRect(1, 10, 2, 2); ctx.fillRect(23, 10, 2, 2);
-    ctx.fillStyle = WHEEL; ctx.fillRect(1, 14, 4, 3); ctx.fillRect(21, 14, 4, 3);
-  },
-  // 4 van 20×19 (tall box, roof + bumper)
-  (ctx, body, shade, light, tail) => {
-    ctx.fillStyle = light; ctx.fillRect(1, 1, 18, 1);
-    ctx.fillStyle = GLASS; ctx.fillRect(2, 2, 16, 4);
-    ctx.fillStyle = body; ctx.fillRect(0, 6, 20, 11);
-    ctx.fillStyle = shade; ctx.fillRect(0, 6, 1, 11); ctx.fillRect(19, 6, 1, 11);
-    ctx.fillStyle = tail; ctx.fillRect(1, 13, 2, 2); ctx.fillRect(17, 13, 2, 2);
-    ctx.fillStyle = shade; ctx.fillRect(0, 16, 20, 1); // lower shade
-    ctx.fillStyle = WHEEL; ctx.fillRect(1, 17, 4, 2); ctx.fillRect(15, 17, 4, 2);
-  },
-  // 5 semi 26×24 (trailer rear, doors + markers)
-  (ctx, body, shade, light, tail) => {
-    ctx.fillStyle = light; ctx.fillRect(0, 1, 26, 1);
-    ctx.fillStyle = body; ctx.fillRect(0, 2, 26, 19);
-    ctx.fillStyle = shade; ctx.fillRect(12, 3, 2, 17); // door seam
-    ctx.fillStyle = shade; ctx.fillRect(0, 2, 1, 19); ctx.fillRect(25, 2, 1, 19);
-    ctx.fillStyle = '#d0b040'; // marker lights
-    ctx.fillRect(2, 1, 1, 1); ctx.fillRect(12, 1, 2, 1); ctx.fillRect(23, 1, 1, 1);
-    ctx.fillStyle = tail; ctx.fillRect(1, 18, 2, 3); ctx.fillRect(23, 18, 2, 3);
-    ctx.fillStyle = shade; ctx.fillRect(0, 21, 26, 1); // underride bar shadow
-    ctx.fillStyle = WHEEL; ctx.fillRect(1, 22, 5, 2); ctx.fillRect(10, 22, 5, 2); ctx.fillRect(20, 22, 5, 2);
-  },
-  // 6 bus 26×27 (window band + skirt)
-  (ctx, body, shade, light, tail) => {
-    ctx.fillStyle = light; ctx.fillRect(0, 1, 26, 1);
-    ctx.fillStyle = body; ctx.fillRect(0, 2, 26, 23);
-    ctx.fillStyle = GLASS; ctx.fillRect(1, 4, 24, 5);
-    ctx.fillStyle = shade; ctx.fillRect(0, 2, 1, 23); ctx.fillRect(25, 2, 1, 23);
-    ctx.fillStyle = tail; ctx.fillRect(1, 20, 2, 3); ctx.fillRect(23, 20, 2, 3);
-    ctx.fillStyle = shade; ctx.fillRect(0, 24, 26, 1); // skirt
-    ctx.fillStyle = WHEEL; ctx.fillRect(2, 25, 4, 2); ctx.fillRect(20, 25, 4, 2);
-  },
-];
-
-// World dimensions (units; ~1 unit = 1 cm). Widths are ~55-65% of a 500-unit
-// lane — SNES-chunky rather than realistic-narrow.
-const WORLD_W = [300, 290, 240, 320, 280, 320, 320];
-const WORLD_H = [160, 140, 170, 210, 270, 300, 340];
-/**
- * Player-car sprites (Phase 9 chase view): sedan class with three steering
- * frames (roof/glass shifted 1 px for lean). Brake lights are overlaid by
- * the renderer at the taillight coordinates below.
- */
-export const PLAYER_TAILLIGHTS: readonly [number, number][] = [
-  [1, 8],
-  [21, 8],
-];
-
-export function buildPlayerSprites(): {
-  left: HTMLCanvasElement;
-  straight: HTMLCanvasElement;
-  right: HTMLCanvasElement;
-  worldW: number;
-  worldH: number;
-} {
-  const make = (lean: -1 | 0 | 1): HTMLCanvasElement => {
-    const [c, ctx] = makeCanvas(24, 13);
-    const body = '#b03a3a';
-    const shade = mixColors(body, '#000000', 0.35);
-    const light = mixColors(body, '#ffffff', 0.25);
-    const lx = lean;
-    ctx.fillStyle = light; ctx.fillRect(3 + lx, 1, 18, 1);
-    ctx.fillStyle = GLASS; ctx.fillRect(4 + lx, 2, 16, 3);
-    ctx.fillStyle = body; ctx.fillRect(0, 5, 24, 6);
-    ctx.fillStyle = shade; ctx.fillRect(0, 5, 1, 6); ctx.fillRect(23, 5, 1, 6);
-    ctx.fillStyle = shade; ctx.fillRect(0, 10, 24, 1);
-    ctx.fillStyle = TAIL_DAY; ctx.fillRect(1, 8, 2, 2); ctx.fillRect(21, 8, 2, 2);
-    ctx.fillStyle = WHEEL; ctx.fillRect(2, 11, 4, 2); ctx.fillRect(18, 11, 4, 2);
-    return c;
-  };
-  return { left: make(-1), straight: make(0), right: make(1), worldW: 300, worldH: 160 };
+interface Shade {
+  light: string;
+  mid: string;
+  dark: string;
+  skirt: string;
+  tail: string;
+  tailCore: string;
 }
 
-const SPRITE_W = [24, 24, 18, 26, 20, 26, 26];
-const SPRITE_H = [13, 12, 12, 17, 19, 24, 27];
+function shades(body: string, night: boolean): Shade {
+  return {
+    light: mixColors(body, '#ffffff', 0.22),
+    mid: body,
+    dark: mixColors(body, '#000000', 0.3),
+    skirt: mixColors(body, '#000000', 0.45),
+    tail: night ? TAIL_NIGHT : TAIL_DAY,
+    tailCore: night ? TAIL_NIGHT_CORE : TAIL_DAY_CORE,
+  };
+}
 
+type Ctx = CanvasRenderingContext2D;
+
+function rect(ctx: Ctx, x: number, y: number, w: number, h: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, h);
+}
+
+/** Gradient glass block with a diagonal reflection streak. */
+function glass(ctx: Ctx, x: number, y: number, w: number, h: number, s: Shade): void {
+  for (let i = 0; i < h; i++) {
+    const c = i === 0 ? GLASS_TOP : i === h - 1 ? GLASS_BOT : GLASS_MID;
+    rect(ctx, x, y + i, w, 1, c);
+  }
+  // streak: one lighter pixel per row, sliding right→left
+  const sx = x + w - 3;
+  for (let i = 0; i < h; i++) {
+    const px = sx - i;
+    if (px >= x && px < x + w) rect(ctx, px, y + i, 1, 1, GLASS_STREAK);
+  }
+  void s;
+}
+
+/** Wheels with hub highlight; arch shadow row above is the caller's job. */
+function wheels(ctx: Ctx, y: number, left: number, right: number, w = 4, h = 2): void {
+  rect(ctx, left, y, w, h, WHEEL);
+  rect(ctx, right, y, w, h, WHEEL);
+  rect(ctx, left + 1, y, 1, 1, HUB);
+  rect(ctx, right + 1, y, 1, 1, HUB);
+}
+
+/** Taillight cluster: outer cluster + brighter core pixel. */
+function taillight(ctx: Ctx, x: number, y: number, w: number, h: number, s: Shade): void {
+  rect(ctx, x, y, w, h, s.tail);
+  rect(ctx, x + (w > 2 ? 1 : 0), y, w > 2 ? w - 2 : 1, h > 1 ? h - 1 : 1, s.tailCore);
+}
+
+function plate(ctx: Ctx, w: number, y: number): void {
+  const x = Math.round(w / 2) - 2;
+  rect(ctx, x, y, 4, 1, PLATE);
+  rect(ctx, x, y, 4, 1, PLATE);
+  rect(ctx, x - 1, y, 1, 1, PLATE_EDGE);
+  rect(ctx, x + 4, y, 1, 1, PLATE_EDGE);
+}
+
+function bumper(ctx: Ctx, w: number, y: number, s: Shade, x0 = 0, x1 = w): void {
+  rect(ctx, x0, y, x1 - x0, 1, s.dark);
+  rect(ctx, x0, y + 1, x1 - x0, 1, s.skirt);
+}
+
+// ---------------------------------------------------------------- classes
+
+function drawSedan(ctx: Ctx, w: number, s: Shade): void {
+  rect(ctx, 3, 0, w - 6, 1, s.light); // roof sheen
+  glass(ctx, 4, 1, w - 8, 3, s);
+  rect(ctx, 1, 2, 1, 1, s.light); // mirrors
+  rect(ctx, w - 2, 2, 1, 1, s.light);
+  rect(ctx, 1, 4, w - 2, 1, s.light); // body top sheen
+  rect(ctx, 0, 5, 1, 1, s.dark);
+  rect(ctx, w - 1, 5, 1, 1, s.dark);
+  rect(ctx, 0, 4, w, 1, mixColors(s.mid, '#ffffff', 0.1));
+  rect(ctx, 0, 6, w, 1, s.mid);
+  rect(ctx, 0, 7, w, 1, s.dark);
+  rect(ctx, 0, 5, 1, 4, s.dark);
+  rect(ctx, w - 1, 5, 1, 4, s.dark);
+  taillight(ctx, 1, 7, 2, 2, s);
+  taillight(ctx, w - 3, 7, 2, 2, s);
+  rect(ctx, 4, 6, w - 8, 1, mixColors(s.mid, '#000000', 0.12)); // trunk seam
+  bumper(ctx, w, 8, s);
+  plate(ctx, w, 8);
+  rect(ctx, 2, 10, 4, 1, s.skirt); // arch shadows
+  rect(ctx, w - 6, 10, 4, 1, s.skirt);
+  wheels(ctx, 11, 2, w - 6);
+  rect(ctx, Math.round(w / 2) - 1, 10, 2, 1, WHEEL); // exhaust
+}
+
+function drawHatch(ctx: Ctx, w: number, s: Shade): void {
+  rect(ctx, 4, 0, w - 8, 1, s.light);
+  glass(ctx, 4, 1, w - 8, 4, s);
+  rect(ctx, 1, 3, 1, 1, s.light);
+  rect(ctx, w - 2, 3, 1, 1, s.light);
+  rect(ctx, 0, 5, w, 1, mixColors(s.mid, '#ffffff', 0.1));
+  rect(ctx, 0, 6, w, 1, s.mid);
+  rect(ctx, 0, 7, w, 1, s.dark);
+  rect(ctx, 0, 5, 1, 4, s.dark);
+  rect(ctx, w - 1, 5, 1, 4, s.dark);
+  taillight(ctx, 1, 7, 2, 2, s);
+  taillight(ctx, w - 3, 7, 2, 2, s);
+  bumper(ctx, w, 9, s);
+  plate(ctx, w, 9);
+  rect(ctx, 2, 11, 4, 1, s.skirt);
+  rect(ctx, w - 6, 11, 4, 1, s.skirt);
+  wheels(ctx, 11, 2, w - 6, 4, 2);
+}
+
+function drawWagon(ctx: Ctx, w: number, s: Shade): void {
+  rect(ctx, 2, 0, 1, 1, s.dark); // rails
+  rect(ctx, w - 3, 0, 1, 1, s.dark);
+  rect(ctx, 3, 0, w - 6, 1, s.light);
+  glass(ctx, 3, 1, w - 6, 4, s);
+  rect(ctx, 0, 5, w, 1, mixColors(s.mid, '#ffffff', 0.1));
+  rect(ctx, 0, 6, w, 1, s.mid);
+  rect(ctx, 0, 7, w, 1, s.dark);
+  rect(ctx, 0, 5, 1, 4, s.dark);
+  rect(ctx, w - 1, 5, 1, 4, s.dark);
+  taillight(ctx, 1, 7, 2, 2, s);
+  taillight(ctx, w - 3, 7, 2, 2, s);
+  bumper(ctx, w, 9, s);
+  plate(ctx, w, 9);
+  rect(ctx, 1, 10, 4, 1, s.skirt);
+  rect(ctx, w - 5, 10, 4, 1, s.skirt);
+  wheels(ctx, 10, 1, w - 5, 4, 2);
+}
+
+function drawSports(ctx: Ctx, w: number, s: Shade): void {
+  rect(ctx, 3, 0, w - 6, 1, s.dark); // spoiler lip
+  rect(ctx, 4, 1, 1, 1, s.dark); // supports
+  rect(ctx, w - 5, 1, 1, 1, s.dark);
+  rect(ctx, 6, 1, w - 12, 1, s.light);
+  glass(ctx, 7, 2, w - 14, 2, s);
+  rect(ctx, 2, 4, w - 4, 1, mixColors(s.mid, '#ffffff', 0.16));
+  rect(ctx, 0, 5, w, 1, mixColors(s.mid, '#ffffff', 0.08));
+  rect(ctx, 0, 6, w, 1, s.mid);
+  taillight(ctx, 2, 6, w - 4, 2, s); // full-width tail bar
+  rect(ctx, 0, 8, w, 1, s.skirt);
+  rect(ctx, 2, 9, 4, 1, s.skirt);
+  rect(ctx, w - 6, 9, 4, 1, s.skirt);
+  wheels(ctx, 9, 3, w - 7, 4, 2);
+  rect(ctx, Math.round(w / 2) - 2, 9, 1, 1, WHEEL); // dual exhaust
+  rect(ctx, Math.round(w / 2) + 1, 9, 1, 1, WHEEL);
+}
+
+function drawSUV(ctx: Ctx, w: number, s: Shade): void {
+  rect(ctx, 1, 0, 1, 1, s.dark); // rails
+  rect(ctx, w - 2, 0, 1, 1, s.dark);
+  rect(ctx, 2, 0, w - 4, 1, s.light);
+  glass(ctx, 2, 1, w - 4, 4, s);
+  rect(ctx, 0, 5, w, 1, mixColors(s.mid, '#ffffff', 0.1));
+  rect(ctx, 0, 6, w, 2, s.mid);
+  rect(ctx, 0, 8, w, 2, s.dark);
+  rect(ctx, 0, 5, 1, 6, s.dark);
+  rect(ctx, w - 1, 5, 1, 6, s.dark);
+  taillight(ctx, 0, 6, 2, 3, s); // vertical clusters
+  taillight(ctx, w - 2, 6, 2, 3, s);
+  bumper(ctx, w, 10, s);
+  plate(ctx, w, 10);
+  rect(ctx, 2, 12, 4, 1, s.skirt);
+  rect(ctx, w - 6, 12, 4, 1, s.skirt);
+  wheels(ctx, 12, 2, w - 6, 4, 2);
+}
+
+function drawPickup(ctx: Ctx, w: number, s: Shade): void {
+  rect(ctx, 6, 0, w - 12, 1, s.light); // cab roof
+  glass(ctx, 6, 1, w - 12, 3, s);
+  rect(ctx, 4, 3, 1, 1, s.light); // mirrors
+  rect(ctx, w - 5, 3, 1, 1, s.light);
+  rect(ctx, 0, 4, w, 1, mixColors(s.mid, '#ffffff', 0.1));
+  rect(ctx, 0, 5, w, 4, s.mid);
+  const liner = mixColors(s.mid, '#000000', 0.5);
+  rect(ctx, 3, 5, w - 6, 3, liner); // bed cavity
+  rect(ctx, 3, 5, w - 6, 1, mixColors(s.mid, '#ffffff', 0.12)); // bed rail
+  rect(ctx, 0, 5, 3, 5, s.mid); // bed sides
+  rect(ctx, w - 3, 5, 3, 5, s.mid);
+  rect(ctx, 0, 5, 1, 5, s.dark);
+  rect(ctx, w - 1, 5, 1, 5, s.dark);
+  taillight(ctx, 1, 8, 2, 2, s);
+  taillight(ctx, w - 3, 8, 2, 2, s);
+  bumper(ctx, w, 10, s);
+  rect(ctx, 3, 11, 4, 1, s.skirt);
+  rect(ctx, w - 7, 11, 4, 1, s.skirt);
+  wheels(ctx, 11, 3, w - 7, 4, 2);
+}
+
+function drawVan(ctx: Ctx, w: number, s: Shade): void {
+  rect(ctx, 1, 0, w - 2, 1, s.light);
+  glass(ctx, 2, 1, w - 4, 5, s);
+  rect(ctx, Math.round(w / 2) - 1, 1, 2, 9, mixColors(s.mid, '#000000', 0.25)); // door split
+  rect(ctx, 0, 6, w, 1, mixColors(s.mid, '#ffffff', 0.08));
+  rect(ctx, 0, 7, w, 3, s.mid);
+  rect(ctx, 0, 7, 1, 4, s.dark);
+  rect(ctx, w - 1, 7, 1, 4, s.dark);
+  taillight(ctx, 1, 8, 2, 2, s);
+  taillight(ctx, w - 3, 8, 2, 2, s);
+  bumper(ctx, w, 11, s);
+  rect(ctx, 3, 13, 4, 1, s.skirt);
+  rect(ctx, w - 7, 13, 4, 1, s.skirt);
+  wheels(ctx, 13, 3, w - 7, 4, 2);
+}
+
+type KindDraw = (ctx: Ctx, w: number, s: Shade) => void;
+const CAR_KINDS: readonly KindDraw[] = [
+  drawSedan,
+  drawHatch,
+  drawWagon,
+  drawSports,
+  drawSUV,
+  drawPickup,
+  drawVan,
+] as const;
+
+const SPRITE_W = [24, 24, 18, 26, 20, 26, 26];
+const SPRITE_H = [13, 13, 12, 11, 14, 13, 15];
+// World size = sprite pixels × per-class scale (keeps pixel aspect square).
+// Scale is tuned so a sedan reads ~23% of the 2000-unit road width.
+const WORLD_W = [456, 456, 396, 468, 480, 494, 520];
+const WORLD_H = [247, 247, 264, 198, 336, 247, 300];
+
+function makeKind(cls: number, color: string, night: boolean): HTMLCanvasElement {
+  const [c, ctx] = makeCanvas(SPRITE_W[cls], SPRITE_H[cls]);
+  const body = night ? mixColors(color, '#0a0e18', 0.5) : color;
+  CAR_KINDS[cls](ctx, SPRITE_W[cls], shades(body, night));
+  return c;
+}
+
+/** [class][color] → day/night canvases + world size. */
 export function buildVehicleSprites(): VehicleSprite[][] {
   const out: VehicleSprite[][] = [];
-  for (let cls = 0; cls < VEHICLE_CLASSES; cls++) {
+  for (let cls = 0; cls < CAR_KINDS.length; cls++) {
     const perColor: VehicleSprite[] = [];
-    for (let color = 0; color < VEHICLE_COLORS; color++) {
-      const bodyHex = BODY_COLORS[color];
-      const draw = CLASS_DRAW[cls];
-      const render = (night: boolean): HTMLCanvasElement => {
-        const canvas = document.createElement('canvas');
-        canvas.width = SPRITE_W[cls];
-        canvas.height = SPRITE_H[cls];
-        const cx = canvas.getContext('2d')!;
-        cx.imageSmoothingEnabled = false;
-        const body = night ? mixColors(bodyHex, '#0a0e18', 0.5) : bodyHex;
-        const shade = mixColors(body, '#000000', 0.35);
-        const light = mixColors(body, '#ffffff', 0.25);
-        draw(cx, body, shade, light, night ? TAIL_NIGHT : TAIL_DAY);
-        return canvas;
-      };
+    for (const color of VEHICLE_COLORS) {
       perColor.push({
-        day: render(false),
-        night: render(true),
+        day: makeKind(cls, color, false),
+        night: makeKind(cls, color, true),
         worldW: WORLD_W[cls],
         worldH: WORLD_H[cls],
       });
@@ -192,4 +309,82 @@ export function buildVehicleSprites(): VehicleSprite[][] {
     out.push(perColor);
   }
   return out;
+}
+
+// ---------------------------------------------------------------- player
+
+export interface PlayerSprites {
+  day: { left: HTMLCanvasElement; straight: HTMLCanvasElement; right: HTMLCanvasElement };
+  night: { left: HTMLCanvasElement; straight: HTMLCanvasElement; right: HTMLCanvasElement };
+  worldW: number;
+  worldH: number;
+  spriteW: number;
+  spriteH: number;
+  /** Brake-light overlay rects in sprite space: [x, y, w, h]. */
+  tailLights: readonly (readonly [number, number, number, number])[];
+}
+
+export const PLAYER_SPRITE_W = 26;
+export const PLAYER_SPRITE_H = 14;
+export const PLAYER_TAILLIGHTS: readonly (readonly [number, number, number, number])[] = [
+  [1, 7, 4, 2],
+  [21, 7, 4, 2],
+];
+
+/**
+ * Hero coupe: fastback glass under a spoiler lip, wide light-bar taillights,
+ * dual exhaust, sheen streak on the left fender. Lean frames shift the roof +
+ * glass group by one pixel.
+ */
+function drawPlayerCar(ctx: Ctx, lean: -1 | 0 | 1, night: boolean): void {
+  const body = night ? mixColors('#b03a3a', '#0a0e18', 0.5) : '#b03a3a';
+  const s = shades(body, night);
+  const dx = lean;
+  rect(ctx, 5 + dx, 0, PLAYER_SPRITE_W - 10, 1, s.dark); // spoiler lip
+  rect(ctx, 6 + dx, 1, 1, 1, s.dark);
+  rect(ctx, PLAYER_SPRITE_W - 7 + dx, 1, 1, 1, s.dark);
+  rect(ctx, 6 + dx, 1, PLAYER_SPRITE_W - 12, 1, s.light);
+  glass(ctx, 7 + dx, 2, PLAYER_SPRITE_W - 14, 3, s);
+  rect(ctx, 2, 5, PLAYER_SPRITE_W - 4, 1, mixColors(s.mid, '#ffffff', 0.2));
+  rect(ctx, 3, 5, 5, 1, mixColors(s.mid, '#ffffff', 0.35)); // sheen streak
+  rect(ctx, 1, 6, PLAYER_SPRITE_W - 2, 1, mixColors(s.mid, '#ffffff', 0.08));
+  rect(ctx, 1, 7, PLAYER_SPRITE_W - 2, 1, s.mid);
+  rect(ctx, 0, 6, 1, 4, s.dark);
+  rect(ctx, PLAYER_SPRITE_W - 1, 6, 1, 4, s.dark);
+  const tail = s.tail;
+  const core = s.tailCore;
+  for (const [x, y, w, h] of PLAYER_TAILLIGHTS) {
+    rect(ctx, x, y, w, h, tail);
+    rect(ctx, x + 1, y, w - 2, h - 1, core);
+  }
+  rect(ctx, 1, 9, PLAYER_SPRITE_W - 2, 1, s.dark); // bumper
+  plate(ctx, PLAYER_SPRITE_W, 9);
+  rect(ctx, 1, 10, PLAYER_SPRITE_W - 2, 1, s.skirt);
+  rect(ctx, 3, 11, 4, 1, s.skirt);
+  rect(ctx, PLAYER_SPRITE_W - 7, 11, 4, 1, s.skirt);
+  wheels(ctx, 12, 3, PLAYER_SPRITE_W - 7, 4, 2);
+  rect(ctx, 11, 11, 1, 1, WHEEL); // dual exhaust
+  rect(ctx, 14, 11, 1, 1, WHEEL);
+}
+
+export function buildPlayerSprites(): PlayerSprites {
+  const mk = (lean: -1 | 0 | 1, night: boolean): HTMLCanvasElement => {
+    const [c, ctx] = makeCanvas(PLAYER_SPRITE_W, PLAYER_SPRITE_H);
+    drawPlayerCar(ctx, lean, night);
+    return c;
+  };
+  const set = (night: boolean) => ({
+    left: mk(-1, night),
+    straight: mk(0, night),
+    right: mk(1, night),
+  });
+  return {
+    day: set(false),
+    night: set(true),
+    worldW: 494,
+    worldH: 266,
+    spriteW: PLAYER_SPRITE_W,
+    spriteH: PLAYER_SPRITE_H,
+    tailLights: PLAYER_TAILLIGHTS,
+  };
 }

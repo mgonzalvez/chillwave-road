@@ -40,7 +40,6 @@ import {
 import {
   buildPlayerSprites,
   buildVehicleSprites,
-  PLAYER_TAILLIGHTS,
   type VehicleSprite,
 } from './vehicles';
 
@@ -99,7 +98,7 @@ export class Renderer {
     this.vehicleSprites = buildVehicleSprites();
     // Traffic is created at max density and sliced: lowering the setting
     // keeps a stable subset of the same vehicles.
-    this.allTraffic = createTraffic(DEFAULTS.worldSeed + 7, 8, SPEED.baseUnitsPerSecond);
+    this.allTraffic = createTraffic(DEFAULTS.worldSeed + 7, 12, SPEED.baseUnitsPerSecond);
     seedPositions(this.allTraffic, this.route.length);
     this.traffic = this.allTraffic.slice(0, this.settings.trafficDensity);
   }
@@ -353,11 +352,16 @@ export class Renderer {
       paintSegmentSprites(ctx, this.params, this.sprites, frames[k], lampGlow, palette.lampGlow);
       this.paintTraffic(ctx, k, camZ, camY, palette.lampGlow);
     }
-    if (arcade) this.drawPlayer(ctx, camZ, camY);
+    if (arcade) this.drawPlayer(ctx, camZ, camY, palette.lampGlow);
   }
 
   /** Draw the player car (arcade mode): chase view, lean frames, brakes. */
-  private drawPlayer(ctx: CanvasRenderingContext2D, camZ: number, camY: number): void {
+  private drawPlayer(
+    ctx: CanvasRenderingContext2D,
+    camZ: number,
+    camY: number,
+    darkness: number,
+  ): void {
     const st = this.playerState;
     const p = this.params;
     const halfW = p.width / 2;
@@ -387,19 +391,30 @@ export class Renderer {
 
     const frame =
       st.steerVisual < -0.33
-        ? this.playerSprites.left
+        ? this.playerSprites.day.left
         : st.steerVisual > 0.33
-          ? this.playerSprites.right
-          : this.playerSprites.straight;
+          ? this.playerSprites.day.right
+          : this.playerSprites.day.straight;
     ctx.drawImage(frame, sx, sy, screenW, screenH);
+    if (darkness > 0.02) {
+      const nframe =
+        st.steerVisual < -0.33
+          ? this.playerSprites.night.left
+          : st.steerVisual > 0.33
+            ? this.playerSprites.night.right
+            : this.playerSprites.night.straight;
+      ctx.globalAlpha = darkness;
+      ctx.drawImage(nframe, sx, sy, screenW, screenH);
+      ctx.globalAlpha = 1;
+    }
 
     if (st.braking) {
-      const u = screenW / 24;
-      const v = screenH / 13;
+      const u = screenW / this.playerSprites.spriteW;
+      const v = screenH / this.playerSprites.spriteH;
       ctx.globalAlpha = 0.95;
       ctx.fillStyle = '#ff5a4a';
-      for (const [tx, ty] of PLAYER_TAILLIGHTS) {
-        ctx.fillRect(sx + tx * u, sy + ty * v, 2 * u, 2 * v);
+      for (const [tx, ty, tw, th] of this.playerSprites.tailLights) {
+        ctx.fillRect(sx + tx * u, sy + ty * v, tw * u, th * v);
       }
       ctx.globalAlpha = 1;
     }
@@ -480,24 +495,17 @@ export class Renderer {
       const cx =
         p.width / 2 - x * scale * halfW + v.laneOff * p.roadHalfWidth * scale * halfW;
 
-      const screenH = sprite.worldH * scale * halfH;
-      // Night: far vehicles read as taillight dots even below sprite size.
-      if (screenH < 2) {
-        if (darkness > 0.02 && rel < 40000) {
-          ctx.globalAlpha = darkness * 0.8;
-          ctx.fillStyle = '#ff5a4a';
-          ctx.fillRect(Math.round(cx), Math.round(y) - 1, 1, 1);
-          ctx.globalAlpha = 1;
-        }
-        continue;
-      }
-      const screenW = Math.max(1, Math.round(sprite.worldW * scale * halfW));
-      const h = Math.max(1, Math.round(screenH));
+      const rawH = sprite.worldH * scale * halfH;
+      // LOD clamp: distant cars keep a readable minimum size instead of
+      // vanishing into sub-pixel specks long before the draw distance.
+      const drawH = Math.max(2, rawH);
+      const screenW = Math.max(1, Math.round(drawH * (sprite.worldW / sprite.worldH)));
+      const h = Math.max(1, Math.round(drawH));
       const sx = Math.round(cx - screenW / 2);
       const sy = Math.round(y - h);
 
       // Ground shadow first, so the vehicle sits on the road.
-      const shadowH = Math.max(1, Math.round(screenH * 0.08));
+      const shadowH = Math.max(1, Math.round(drawH * 0.08));
       ctx.globalAlpha = 0.28;
       ctx.fillStyle = '#000000';
       ctx.fillRect(sx - 1, Math.round(y) - shadowH + 1, screenW + 2, shadowH);
@@ -521,7 +529,7 @@ export class Renderer {
         ctx.drawImage(sprite.night, sx, sy, screenW, h);
         ctx.globalAlpha = 1;
         // Taillight glow: two small red cores at the rear corners.
-        const glow = Math.max(1, Math.round(screenH * 0.12));
+        const glow = Math.max(1, Math.round(drawH * 0.12));
         ctx.globalAlpha = darkness * 0.5;
         ctx.fillStyle = '#ff5a4a';
         ctx.fillRect(sx, sy + h - glow, glow, glow);

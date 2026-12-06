@@ -51,12 +51,23 @@ QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`.
    inside the same far→near pass (after that segment's rows/sprites), so hill
    occlusion and depth ordering stay correct. Traffic sim is pure and
    collision-free by invariant (tested).
-8. **Player-car physics are pure** (`src/sim/carPhysics.ts`): renderer owns
+8. **Traffic presence**: seeds spread across the whole loop (0.02–0.98), the
+   recycle pass also catches vehicles *too far ahead* (>1.15× the draw window,
+   sub-pixel anyway), and distant sprites clamp to a 2px minimum (LOD) so the
+   road never empties long before the draw distance. Fleet is 12; the density
+   setting slices it. Smoke asserts ≥3 vehicles drawn after a drive.
+9. **Sprite anatomy**: every car is rear-view pixel art with chamfered corners,
+   a vertical paint ramp (sheen → mid → skirt from the body colour), gradient
+   glass with a reflection streak, bumper + plate, arched wheels with hubs,
+   and class personality (spoiler, bed cavity, door split, rails). World size
+   = sprite pixels × per-class scale so pixels stay square; night variants
+   darken the body and light the taillights (player included).
+10. **Player-car physics are pure** (`src/sim/carPhysics.ts`): renderer owns
    state, app owns manual input, module owns rules. Autopilot matches a
    *close* leader's speed only (<2200 units); lane-change triggers compare
    leader speed against **cruise**, not current speed — matching speed at
    range deadlocks the blocked test and the car never changes lanes.
-9. **Chase cam**: camera pans 80% of the player's lateral offset
+11. **Chase cam**: camera pans 80% of the player's lateral offset
    (`camX = lateral * roadHalfWidth * 0.8` into `paintSegmentRows`); the
    sprite keeps the remaining 20%. PLAYER_Z must project the car above the
    canvas bottom: surface y = horizonY + (cameraDepth / PLAYER_Z) * halfH.
