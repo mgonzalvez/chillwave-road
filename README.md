@@ -139,6 +139,23 @@ Before shipping, verify both paths and the absence of external references:
 node scripts/verify-deploy.mjs
 ```
 
+## macOS screensaver
+
+`scripts/build-saver.sh` builds **Chillwave Road** as a legacy `.saver`
+bundle (the loader that still serves Aerial.saver and friends on modern
+macOS) and installs it to `~/Library/Screen Savers`: a tiny Swift
+`ScreenSaverView` hosts the built site in a WKWebView served through a
+custom scheme handler (ES modules can't load over `file://`). The web app
+owns all animation; the screensaver runs in the default screensaver mode.
+
+```bash
+npm run build && ./scripts/build-saver.sh   # rebuild + install
+./build/saver-selftest "$HOME/Library/Screen Savers/ChillwaveRoad.saver" out.png
+                                            # headless render proof
+```
+
+Then pick it in System Settings → Screen Saver.
+
 ## QA harness
 
 | Command | What it proves |

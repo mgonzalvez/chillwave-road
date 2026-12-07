@@ -190,6 +190,11 @@ gates (identity captures byte-identical, smoke/audit/endurance green):
   player's nose instead of loop position 0, and the drone marker shows the
   player's true lateral (`__cwrHud.lateral`). Hairpin Hollow probe: lateral
   stays in ±0.25 with 0% shoulder time; regression test in carPhysics.
+- macOS screensaver: `saver/` + `scripts/build-saver.sh` build a legacy
+  `.saver` bundle (Swift ScreenSaverView + WKWebView) hosting the built
+  site; custom scheme handler serves the ES modules (file:// CORS-blocks
+  them); selftest harness snapshots the WebView as headless render proof;
+  installs to ~/Library/Screen Savers for System Settings selection.
 - Prettier deliberately skipped: the codebase is hand-wrapped; a formatter
   would produce a huge rewrap diff with no gate value.
 
