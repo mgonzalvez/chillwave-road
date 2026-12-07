@@ -17,7 +17,7 @@
  */
 
 import { mixColors } from './palette';
-import { drawText, textWidth } from '../world/font';
+
 import {
   PLAYER_WORLD_H,
   PLAYER_WORLD_W,
@@ -329,11 +329,11 @@ export interface PlayerSprites {
   tailLights: readonly (readonly [number, number, number, number])[];
 }
 
-export const PLAYER_SPRITE_W = 32;
-export const PLAYER_SPRITE_H = 17;
+export const PLAYER_SPRITE_W = 26;
+export const PLAYER_SPRITE_H = 14;
 export const PLAYER_TAILLIGHTS: readonly (readonly [number, number, number, number])[] = [
-  [1, 7, 5, 2],
-  [26, 7, 5, 2],
+  [1, 7, 4, 2],
+  [21, 7, 4, 2],
 ];
 
 /** Player colour picker (settings `carColor`); default = the classic crimson. */
@@ -346,58 +346,48 @@ export const PLAYER_COLORS = [
   '#5a5f6a', // graphite
 ] as const;
 export const DEFAULT_CAR_COLOR: string = PLAYER_COLORS[0];
-/** Joke-plate defaults + limit (3×5 font, 4 px advance → 7 glyphs in 28 px). */
-export const DEFAULT_PLATE = 'PNP4LYF';
-export const PLATE_MAX = 7;
-const PLATE_INK = '#3a3a34';
 
 /**
  * Hero coupe: fastback glass under a spoiler lip, wide light-bar taillights,
- * dual exhaust, sheen streak on the left fender, and a full-width plate band
- * carrying the customisation text. Lean frames shift the roof + glass group
- * by one pixel.
+ * dual exhaust, sheen streak on the left fender. Lean frames shift the roof +
+ * glass group by one pixel. (The custom plate band was removed: it read as
+ * bulk and made the hero look oversized against traffic.)
  */
-function drawPlayerCar(ctx: Ctx, lean: -1 | 0 | 1, night: boolean, color: string, plate: string): void {
+function drawPlayerCar(ctx: Ctx, lean: -1 | 0 | 1, night: boolean, color: string): void {
   const body = night ? mixColors(color, '#0a0e18', 0.5) : color;
   const s = shades(body, night);
   const dx = lean;
-  const W = PLAYER_SPRITE_W;
-  rect(ctx, 6 + dx, 0, W - 12, 1, s.dark); // spoiler lip
-  rect(ctx, 7 + dx, 1, 1, 1, s.dark);
-  rect(ctx, W - 8 + dx, 1, 1, 1, s.dark);
-  rect(ctx, 8 + dx, 1, W - 16, 1, s.light);
-  glass(ctx, 8 + dx, 2, W - 16, 3, s);
-  rect(ctx, 2, 5, W - 4, 1, mixColors(s.mid, '#ffffff', 0.2));
+  rect(ctx, 5 + dx, 0, PLAYER_SPRITE_W - 10, 1, s.dark); // spoiler lip
+  rect(ctx, 6 + dx, 1, 1, 1, s.dark);
+  rect(ctx, PLAYER_SPRITE_W - 7 + dx, 1, 1, 1, s.dark);
+  rect(ctx, 6 + dx, 1, PLAYER_SPRITE_W - 12, 1, s.light);
+  glass(ctx, 7 + dx, 2, PLAYER_SPRITE_W - 14, 3, s);
+  rect(ctx, 2, 5, PLAYER_SPRITE_W - 4, 1, mixColors(s.mid, '#ffffff', 0.2));
   rect(ctx, 3, 5, 5, 1, mixColors(s.mid, '#ffffff', 0.35)); // sheen streak
-  rect(ctx, 1, 6, W - 2, 1, mixColors(s.mid, '#ffffff', 0.08));
-  rect(ctx, 1, 7, W - 2, 1, s.mid);
+  rect(ctx, 1, 6, PLAYER_SPRITE_W - 2, 1, mixColors(s.mid, '#ffffff', 0.08));
+  rect(ctx, 1, 7, PLAYER_SPRITE_W - 2, 1, s.mid);
   rect(ctx, 0, 6, 1, 4, s.dark);
-  rect(ctx, W - 1, 6, 1, 4, s.dark);
+  rect(ctx, PLAYER_SPRITE_W - 1, 6, 1, 4, s.dark);
   const tail = s.tail;
   const core = s.tailCore;
   for (const [x, y, w, h] of PLAYER_TAILLIGHTS) {
     rect(ctx, x, y, w, h, tail);
     rect(ctx, x + 1, y, w - 2, h - 1, core);
   }
-  rect(ctx, 1, 9, W - 2, 1, s.dark); // bumper
-  // Plate band (rows 10–14) with the customisation text.
-  rect(ctx, 2, 10, W - 4, 5, PLATE);
-  rect(ctx, 1, 10, 1, 5, PLATE_EDGE);
-  rect(ctx, W - 2, 10, 1, 5, PLATE_EDGE);
-  const tw = textWidth(plate);
-  drawText(ctx, Math.round((W - tw) / 2), 10, plate, PLATE_INK);
-  rect(ctx, 1, 15, W - 2, 1, s.skirt);
-  rect(ctx, 3, 16, 4, 1, s.skirt);
-  rect(ctx, W - 7, 16, 4, 1, s.skirt);
-  wheels(ctx, 15, 3, W - 7, 4, 2);
-  rect(ctx, 13, 16, 1, 1, WHEEL); // dual exhaust
-  rect(ctx, 18, 16, 1, 1, WHEEL);
+  rect(ctx, 1, 9, PLAYER_SPRITE_W - 2, 1, s.dark); // bumper
+  plate(ctx, PLAYER_SPRITE_W, 9);
+  rect(ctx, 1, 10, PLAYER_SPRITE_W - 2, 1, s.skirt);
+  rect(ctx, 3, 11, 4, 1, s.skirt);
+  rect(ctx, PLAYER_SPRITE_W - 7, 11, 4, 1, s.skirt);
+  wheels(ctx, 12, 3, PLAYER_SPRITE_W - 7, 4, 2);
+  rect(ctx, 11, 11, 1, 1, WHEEL); // dual exhaust
+  rect(ctx, 14, 11, 1, 1, WHEEL);
 }
 
-export function buildPlayerSprites(color: string, plate: string): PlayerSprites {
+export function buildPlayerSprites(color: string): PlayerSprites {
   const mk = (lean: -1 | 0 | 1, night: boolean): HTMLCanvasElement => {
     const [c, ctx] = makeCanvas(PLAYER_SPRITE_W, PLAYER_SPRITE_H);
-    drawPlayerCar(ctx, lean, night, color, plate);
+    drawPlayerCar(ctx, lean, night, color);
     return c;
   };
   const set = (night: boolean) => ({

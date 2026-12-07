@@ -5,10 +5,10 @@
  * app can merge, persist and apply changes in one place.
  */
 
-import { DAY_LENGTHS, sanitizePlate, type Settings } from '../settings';
+import { DAY_LENGTHS, type Settings } from '../settings';
 import { COURSES } from '../world/courses';
 import { THEMES } from '../render/themes';
-import { PLAYER_COLORS, PLATE_MAX } from '../render/vehicles';
+import { PLAYER_COLORS } from '../render/vehicles';
 import { formatClock } from '../sim/clock';
 
 export interface SettingsCallbacks {
@@ -342,22 +342,12 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     interact();
     cb.onChange({ carColor: carColor.value });
   });
-  const plateInput = document.createElement('input');
-  plateInput.type = 'text';
-  plateInput.id = 'setting-plate';
-  plateInput.setAttribute('aria-label', 'Plate text');
-  plateInput.maxLength = PLATE_MAX;
-  plateInput.spellcheck = false;
-  plateInput.addEventListener('input', () => {
-    interact();
-    cb.onChange({ plateText: sanitizePlate(plateInput.value) });
-  });
   const carSection = document.createElement('div');
   carSection.className = 'hud-section';
   const carTitle = document.createElement('p');
   carTitle.className = 'hud-title';
   carTitle.textContent = 'Arcade car';
-  carSection.append(row('Colour', carColor), row('Plate', plateInput));
+  carSection.append(row('Colour', carColor));
 
   // Buttons ---------------------------------------------------------------
   const pauseBtn = document.createElement('button');
@@ -433,7 +423,6 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     theme.value = s.theme;
     camera.value = s.camera;
     carColor.value = s.carColor;
-    plateInput.value = s.plateText;
     weather.value = s.weather;
     detail.value = s.detail;
     fps.value = String(s.targetFps);

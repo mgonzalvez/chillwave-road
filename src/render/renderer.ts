@@ -201,7 +201,7 @@ export class Renderer {
       horizonFraction: PROJECTION.horizonFraction,
     });
     this.initWorld();
-    this.playerSprites = buildPlayerSprites(settings.carColor, settings.plateText);
+    this.playerSprites = buildPlayerSprites(settings.carColor);
     this.skyline = this.buildSkylineFor(paletteAt(720, this.theme.keyframes));
     this.vehicleSprites = buildVehicleSprites();
     // Paint contexts reused per frame (no per-frame object allocation).
@@ -322,10 +322,10 @@ export class Renderer {
       this.hud?.setAccent(this.theme.accent);
       this.hud?.markDirty();
     }
-    if (s.carColor !== prev.carColor || s.plateText !== prev.plateText) {
+    if (s.carColor !== prev.carColor) {
       // Rebuild the hero coupe offscreen; the paint context picks it up on
       // the next frame (no per-frame cost).
-      this.playerSprites = buildPlayerSprites(s.carColor, s.plateText);
+      this.playerSprites = buildPlayerSprites(s.carColor);
       this.playerPaint.sprites = this.playerSprites;
     }
     if (s.trafficDensity !== prev.trafficDensity) {

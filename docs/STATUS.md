@@ -47,7 +47,7 @@ nearest-neighbour. Two modes:
 ## Gates (current)
 
 - `npx vitest run` — **247 tests**
-- `node scripts/smoke.mjs` — 68 browser checks, all PASS (incl. `POS 1/5` at
+- `node scripts/smoke.mjs` — 67 browser checks, all PASS (incl. `POS 1/5` at
   the grid — paused capture, the only deterministic moment — the rotation
   seam gate, the nitro gates, and per-theme frame differentials +
   persistence + `body[data-theme]`)
@@ -164,10 +164,12 @@ gates (identity captures byte-identical, smoke/audit/endurance green):
 - **Broadcast/heli cam** (PLAN_V3 §2.3): landed as `settings.camera`
   (`chase | heli | trackside`), arcade-friendly in both modes, `?cam=` hook.
   Trackside = fixed shoulder pan (broadcast angle); heli = cameraHeight ×2.2.
-- **Car/plate customisation** (PLAN_V3 §2.6): landed as `settings.carColor`
-  (6 colours) + `settings.plateText` (sanitised joke plate, default
-  `PNP4LYF`); the hero coupe is now a 32×17 sprite with a full-width plate
-  band drawn with the bitmap font; sprites rebuild offscreen on change.
+- **Car/plate customisation** (PLAN_V3 §2.6): car colour landed as
+  `settings.carColor` (6 colours). The joke-plate text was **removed** after
+  review: the 32×17 plate-band sprite read bulky against traffic — the hero
+  coupe is back to its original 26×14 proportions. Drone markers are now
+  duotone (outline + racing stripe + cyan glass) so the player reads against
+  traffic; sprites rebuild offscreen on change.
 
 ## Polish batch (same commit)
 
@@ -195,7 +197,7 @@ gates (identity captures byte-identical, smoke/audit/endurance green):
 
 Theme work is complete (T1–T3: chillwave / cyberpunk / neon / retro; vaporwave
 remains a deliberate stretch). PLAN_V3's extras list is fully closed: the two
-last deferrals (cameras, car/plate) landed in the polish batch. Remaining
+last deferrals (cameras, car colour) landed in the polish batch. Remaining
 work is optional polish only.
 
 ## Known limitation — platoons around a lane-riding player (arcade)

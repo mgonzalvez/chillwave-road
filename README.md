@@ -52,8 +52,8 @@ node scripts/smoke.mjs                                          # controls smoke
   settings panel); drains, refills, and cuts out if held through empty
 - **Camera** (settings): Chase (default), Heli (raised racing view),
   Trackside (broadcast angle) or Drone (true overhead map view);
-  **Arcade car** (settings): body colour +
-  joke plate text (sanitised, max 7 chars — default `PNP4LYF`)
+  **Arcade car** (settings): body colour (the drone marker is duotone —
+  outline + racing stripe — so the hero reads against traffic)
 - Move the pointer — reveals the settings panel; it auto-hides after ~3 s
   (stays open while the pointer is inside it)
 - `?debug=1` URL parameter — FPS / distance / speed / city-shift / clock overlay
@@ -144,7 +144,7 @@ node scripts/verify-deploy.mjs
 | Command | What it proves |
 |---|---|
 | `npm test` | 247 unit tests: projection, route seams, terrain continuity, skyline parallax, palettes, themes, clock, settings sanitisation, lap tracking, route-map closure, HUD gauge math, finish-band gating, course geometry, collision invariants, nitro, track rotation |
-| `node scripts/smoke.mjs` | 68 browser checks: playback/pause, panel reveal+auto-hide+pin, persistence across reload, reduced-motion opt-in, flicker-free pause, resize aspects, background-tab resume, arcade HUD content, lap counting across the seam, finish-furniture visibility, `POS 1/5` at the grid, rotation seam advance, nitro fire/drain/refill, per-theme frame differentials (cyberpunk / retro / neon), camera-rig + car
+| `node scripts/smoke.mjs` | 67 browser checks: playback/pause, panel reveal+auto-hide+pin, persistence across reload, reduced-motion opt-in, flicker-free pause, resize aspects, background-tab resume, arcade HUD content, lap counting across the seam, finish-furniture visibility, `POS 1/5` at the grid, rotation seam advance, nitro fire/drain/refill, per-theme frame differentials (cyberpunk / retro / neon), camera-rig + car
 customisation gates, nitro bottle/panel overlap guard, zero console errors |
 | `./scripts/gate-check.sh` | one-command screensaver identity gate: paused captures vs `shots/gatecheck-*.png` baselines (first run writes them) |
 | `node scripts/endurance.mjs --minutes 3` | long-run stability: monotonic distance (no resets), flat heap, playable fps; captures start/mid/end screenshots |
@@ -246,9 +246,9 @@ racing view), trackside (fixed shoulder pan — the road sweeps past the
 camera, very Top Gear) and drone (a true overhead view: the designed
 course loop drawn as a north-up scrolling ribbon — a fixed track the cars
 move along, drawn as top-down car markers oriented with the track, with the
-player marker in its true lane). The hero coupe takes a body colour and a joke plate
-(`PNP4LYF` by default) from the settings panel; the plate is drawn with the
-bitmap font on a full-width band.
+player marker in its true lane, duotone — outline + white racing
+stripe over dark glass — so the hero reads at a glance against traffic). The hero
+coupe takes a body colour from the settings panel.
 
 ## Known limitations
 
@@ -257,6 +257,6 @@ bitmap font on a full-width band.
 - PWA ships as manifest + generated icons + service worker (network-first
   navigations, cache-first hashed assets); install needs a secure context and
   one online load.
-- The PLAN_V3 extras list is fully closed (cameras, car/plate, headlights,
+- The PLAN_V3 extras list is fully closed (cameras, car colour, headlights,
   rivals, weather, audio, photo mode, PWA). Prettier is deliberately skipped:
   the codebase is hand-wrapped and a formatter would churn the whole repo.

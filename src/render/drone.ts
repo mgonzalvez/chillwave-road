@@ -203,10 +203,29 @@ export function paintDrone(ctx: CanvasRenderingContext2D, p: DronePaint): void {
     ctx.fillStyle = '#fff3c4';
     ctx.fillRect(-70, 230, 140, Math.round(120 * p.flame));
   }
-  carMarker(ctx, p.playerColor);
+  playerMarker(ctx, p.playerColor);
   ctx.restore();
 
   ctx.restore();
+}
+
+/**
+ * Player marker: duotone so the hero reads at a glance against traffic —
+ * dark outline, body colour, white racing stripe and spoiler bar over dark
+ * glass. Traffic markers (carMarker) carry no outline or stripe.
+ */
+function playerMarker(ctx: CanvasRenderingContext2D, color: string): void {
+  ctx.fillStyle = '#101318'; // outline
+  ctx.fillRect(-150, -240, 300, 480);
+  ctx.fillStyle = color; // body
+  ctx.fillRect(-140, -230, 280, 460);
+  ctx.fillStyle = '#f2f2ec'; // racing stripe (under the glass)
+  ctx.fillRect(-22, -230, 44, 460);
+  ctx.fillStyle = '#232e46'; // glass, dark like traffic but framed by stripe
+  ctx.fillRect(-100, -160, 200, 140);
+  ctx.fillRect(-90, 70, 180, 60);
+  ctx.fillStyle = '#f2f2ec'; // spoiler bar, partial width
+  ctx.fillRect(-110, 180, 220, 40);
 }
 
 /**

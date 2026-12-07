@@ -486,7 +486,7 @@ try {
   check('camera: trackside changes the frame', trackDiff > 5000, `px=${trackDiff}`);
   check('camera: drone changes the frame', droneDiff > 5000, `px=${droneDiff}`);
 
-  // ---- Car customisation: colour + plate persist and repaint ----
+  // ---- Car customisation: colour persists and repaints ----
   await page.goto(`http://127.0.0.1:${PORT}/?mode=arcade&clock=fixed&time=12:00`, { waitUntil: 'load' });
   await page.waitForTimeout(400);
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
@@ -494,11 +494,8 @@ try {
   await page.waitForTimeout(300);
   await page.selectOption('#settings-panel select[aria-label="Car colour"]', '#4aa06a');
   await page.waitForTimeout(200);
-  await page.fill('#setting-plate', 'test plate');
-  await page.waitForTimeout(200);
   const storedCar = await readStored();
   check('car colour persists to storage', storedCar?.carColor === '#4aa06a', JSON.stringify(storedCar?.carColor));
-  check('plate sanitises + persists', storedCar?.plateText === 'TEST PL', JSON.stringify(storedCar?.plateText));
   const mintPx = await framePx(`http://127.0.0.1:${PORT}/?mode=arcade&paused=1&clock=fixed&time=12:00&dist=60000`);
   let carDiff = 0;
   for (let i = 0; i < chasePx.length; i += 4) {
@@ -506,7 +503,7 @@ try {
   }
   check('car colour repaints the frame', carDiff > 200, `px=${carDiff}`);
   await page.evaluate(() => {
-    localStorage.setItem('chillwave-road.settings.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('chillwave-road.settings.v1') || '{}'), carColor: '#b03a3a', plateText: 'PNP4LYF' }));
+    localStorage.setItem('chillwave-road.settings.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('chillwave-road.settings.v1') || '{}'), carColor: '#b03a3a' }));
   });
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
   await page.keyboard.press('s');
