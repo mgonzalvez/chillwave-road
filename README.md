@@ -14,6 +14,9 @@ contact physics, rivals, laps, HUD, weather). All acceptance checks are
 verified by the QA harness; see the QA table below and the full phase ledger
 in [docs/STATUS.md](docs/STATUS.md).
 
+**Play it live:** <https://mgonzalvez.github.io/chillwave-road/> — no
+install needed; the PWA also works offline after the first load.
+
 ## Run
 
 ```bash
@@ -44,13 +47,17 @@ node scripts/smoke.mjs                                          # controls smoke
   view; *Arcade* adds the player car. With **Manual drive** checked, arrows /
   W A D steer and throttle; otherwise an autopilot follows the lanes and
   avoids slower traffic
+- **N** / **Shift** — hold for the nitro boost (arcade only): a cyan HUD
+  gauge plus a bottle button in the **lower left** (kept clear of the
+  settings panel); drains, refills, and cuts out if held through empty
 - Move the pointer — reveals the settings panel; it auto-hides after ~3 s
   (stays open while the pointer is inside it)
 - `?debug=1` URL parameter — FPS / distance / speed / city-shift / clock overlay
 - Engine audio (settings, off by default): procedural hum tracks the car in
   arcade mode; armed on the first click/keypress per autoplay policy
 - `?dist=`, `?time=`, `?clock=`, `?daylen=`, `?mode=arcade|screensaver`,
-  `?course=`, `?weather=`, `?paused=1` — QA hooks
+  `?course=`, `?weather=`, `?rot=off|auto`, `?theme=chillwave|cyberpunk|retro`,
+  `?paused=1` — QA hooks
   (`paused=1` freezes the sim from frame one — the only valid baseline for
   pixel-diff identity gates; see `scripts/paused-shot.mjs`)
 
@@ -68,7 +75,7 @@ target fps, stars/clouds/city-lights/CRT, traffic density, drive mode, weather,
 theme, track rotation) persist in localStorage and survive corrupt or blocked
 storage.
 
-Ambient traffic: 0–8 vehicles (sedan, coupe, hatch, pickup, van, semi, bus in
+Ambient traffic: 0–12 vehicles (sedan, coupe, hatch, pickup, van, semi, bus in
 eight colors; default 10) with car-following and lane changes; taillights glow
 at night. Density changes keep a stable subset of the same vehicles. The
 `?debug=1` overlay shows a live `traffic` count.
@@ -143,7 +150,8 @@ node scripts/verify-deploy.mjs
 Runtime diagnostics: `window.__cwrVehicles` (vehicle screen rects),
 `window.__cwrContacts` (rear/side contact state + counts),
 `window.__cwrPlayerRect`, `window.__cwrLaps` (live lap tracker),
-`window.__cwrHud` (drawn/kph/lap). Full project status: [docs/STATUS.md](docs/STATUS.md).
+`window.__cwrHud` (drawn/kph/lap), `__cwrNitro` (charge/active/held/flame).
+Full project status: [docs/STATUS.md](docs/STATUS.md).
 
 ## Gallery
 
@@ -157,12 +165,32 @@ Runtime diagnostics: `window.__cwrVehicles` (vehicle screen rects),
 
 ### Arcade mode (v3 Phase 9)
 
-| Autopilot chase view | Manual lean + brake lights |
+| Autopilot chase view | Manual drive: brake lights + lean |
 |---|---|
-| ![arcade autopilot](shots/p9-autopilot.png) | ![arcade manual](shots/p9-brake.png) |
+| ![arcade cruise](docs/p-arcade-cruise.png) | ![arcade brake](docs/p-arcade-brake.png) |
 
 Screensaver mode is byte-identical to the pre-Phase-9 build — verified by
 stashing the change and diffing a paused capture across the boundary.
+
+### Nitro (arcade)
+
+![Nitro boost: cyan HUD gauge, lit bottle button, 230 km/h](docs/p-nitro.png)
+
+Hold **N** / **Shift** or the bottle button: boost target is cruise ×1.3 with
+rear pixel flames, a segmented cyan HUD gauge, and a DOM bottle that shows the
+charge (bottom left, clear of the settings panel). Drains in ~2.6 s, refills
+in ~8 s, and a bottle held through empty never auto-fires.
+
+### Color themes
+
+| Chillwave | Cyberpunk | Retro |
+|---|---|---|
+| ![chillwave](docs/p-theme-chillwave.png) | ![cyberpunk](docs/p-theme-cyberpunk.png) | ![retro](docs/p-theme-retro.png) |
+
+Same dusk moment, three keyframe palettes sampled through the same palette
+machinery: chillwave is the default v2 look; cyberpunk is a perpetual
+light-polluted night with magenta markings; retro is a warm 8-bit wash. The
+choice persists and tints the live HUD text (dial faces bake no accent).
 
 ### Courses, rivals, weather, gauges (v3 Phase 11)
 
@@ -199,7 +227,8 @@ capture diffed day + night across the Phase 10 boundary).
 
 - The 1 px yellow centre line reads "stepped" at some distances — inherent
   to pixel rasterisation; revisit if it looks noisy.
-- PWA ships as manifest + generated icons + service worker (cache-first
-  shell); install needs a secure context and one online load.
+- PWA ships as manifest + generated icons + service worker (network-first
+  navigations, cache-first hashed assets); install needs a secure context and
+  one online load.
 - Broadcast/heli cam and car/plate customisation are deliberate deferrals
   (see docs/STATUS.md); everything else in the review backlog has landed.
