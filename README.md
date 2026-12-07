@@ -169,10 +169,15 @@ Re-running `build-saver.sh` preserves the marker across reinstalls.
 
 **Known limits:** the System Settings *Preview* pane may show a still frame
 (the engine does not animate preview windows — `animateOneFrame` only runs
-in a real saver session); secondary displays have historically been flaky
-under the legacy host (Rosetta slices, WebKit suspension) — a silent audio
-assertion now holds the page, but if a second display still misbehaves, the
-built-in display is the supported surface.
+in a real saver session). **Secondary displays are unreliable on this host**
+and not fixable from the bundle: the unified log shows the legacy engine
+marking the saver page non-visible ~0.3 s after init on the secondary
+display, after which WebKit tears down rendering resources (black). The
+built-in display animates because its page keeps compositing and the 60 Hz
+`__cwrTick` pump drives it regardless. For a multi-display setup, the robust
+screensaver is a fullscreen browser window per display pointed at the live
+site (the PWA hides its UI and runs the day/night cycle); the deprecated
+legacy `.saver` API is simply not a multi-display platform.
 
 ## QA harness
 
