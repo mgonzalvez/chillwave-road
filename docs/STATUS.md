@@ -46,8 +46,8 @@ nearest-neighbour. Two modes:
 
 ## Gates (current)
 
-- `npx vitest run` — **244 tests**
-- `node scripts/smoke.mjs` — 67 browser checks, all PASS (incl. `POS 1/5` at
+- `npx vitest run` — **247 tests**
+- `node scripts/smoke.mjs` — 68 browser checks, all PASS (incl. `POS 1/5` at
   the grid — paused capture, the only deterministic moment — the rotation
   seam gate, the nitro gates, and per-theme frame differentials +
   persistence + `body[data-theme]`)
@@ -177,6 +177,12 @@ gates (identity captures byte-identical, smoke/audit/endurance green):
   `render/sky.ts`; byte-identical screensaver captures via gate-check.
 - `scripts/gate-check.sh`: one-command identity gate (paused captures vs
   `shots/gatecheck-*.png` baselines; first run writes them).
+- Drone cam: `render/drone.ts` — true overhead view reusing the designed
+  course loop (resampleLoop, world-scaled); the 3D pipeline is skipped in
+  drone mode. Fixed en route: the player marker was drawn at relative coords
+  in a world-space transform (world origin, off-screen) — it now translates
+  to the player's world position like traffic; unit tests cover ribbon +
+  player + traffic fills.
 - Prettier deliberately skipped: the codebase is hand-wrapped; a formatter
   would produce a huge rewrap diff with no gate value.
 

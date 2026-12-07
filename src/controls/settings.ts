@@ -168,6 +168,7 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     ['chase', 'Chase'],
     ['heli', 'Heli (raised)'],
     ['trackside', 'Trackside (broadcast)'],
+    ['drone', 'Drone (overhead)'],
   ] as const) {
     const opt = document.createElement('option');
     opt.value = v;

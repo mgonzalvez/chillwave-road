@@ -52,7 +52,9 @@ export function parseQa(query: URLSearchParams): QaOverrides {
   const theme = query.get('theme');
   if (theme && THEME_IDS.includes(theme)) settings.theme = theme as Settings['theme'];
   const cam = query.get('cam');
-  if (cam === 'chase' || cam === 'heli' || cam === 'trackside') settings.camera = cam;
+  if (cam === 'chase' || cam === 'heli' || cam === 'trackside' || cam === 'drone') {
+    settings.camera = cam;
+  }
 
   const distRaw = query.get('dist');
   const dist =

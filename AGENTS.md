@@ -30,7 +30,7 @@ node scripts/paused-shot.mjs --query "clock=fixed&time=12:00&dist=100000" --out 
 QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`,
 `?mode=arcade|screensaver`, `?course=<id>`, `?weather=clear|fog|rain`,
 `?rot=off|auto`, `?theme=chillwave|cyberpunk|neon|retro`,
-`?cam=chase|heli|trackside`, `?paused=1`. Arcade
+`?cam=chase|heli|trackside|drone`, `?paused=1`. Arcade
 nitro: hold `N`/`Shift` or the `#nitro-btn` bottle (arcade only; the
 screensaver has no bottle and its pixels carry zero trace of it).
 
@@ -100,7 +100,9 @@ screensaver has no bottle and its pixels carry zero trace of it).
    **clamped to `height − 18`** so steep descents (and the heli rig) never
    push the car off-screen or behind the nitro gauge. Camera rigs
    (`settings.camera`): chase (locked default), heli (cameraHeight ×2.2),
-   trackside (fixed `0.9 × roadHalfWidth` pan replacing the chase pan).
+   trackside (fixed `0.9 × roadHalfWidth` pan replacing the chase pan),
+   drone (orthogonal top-down renderer in `render/drone.ts` — the 3D
+   pipeline is skipped entirely).
 13. **Arcade furniture is arcade-only**: the finish band (`finishOn` frame
    flag), gantry, laps and HUD are gated on `settings.mode === 'arcade'`;
    screensaver frames must carry zero trace of them (identity gate). The

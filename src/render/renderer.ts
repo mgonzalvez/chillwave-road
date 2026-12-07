@@ -32,6 +32,7 @@ import { drawPlayerCar, type PlayerPaint } from './playerRender';
 import { paintSegmentSprites } from './roadside';
 import { buildSkyline, computeCurvatureShift, drawSkyline, type SkylineLayers } from './skyline';
 import { createSprites, type SpriteSet } from './sprites';
+import { paintDrone, buildDroneView } from './drone';
 import {
   paintSky,
   createStarField,
@@ -572,6 +573,23 @@ export class Renderer {
         this.stepSim(SIM_STEP, camZ, travelDistance, arcade);
       }
     }
+    // Drone cam: orthogonal overhead renderer — skip the whole 3D pipeline
+    // (sky, skyline, rows, sprites) and share only the overlay (rain + HUD).
+    if (this.settings.camera === 'drone') {
+      paintDrone(ctx, {
+        view: buildDroneView(this.effectiveCourseId()),
+        playerPos: camZ + PLAYER_Z,
+        fleet: this.fleet,
+        playerColor: this.settings.carColor,
+        flame: this.nitro.flame,
+        palette,
+        width,
+        height,
+      });
+      this.paintOverlay(ctx, dt, arcade, camZ, travelDistance);
+      return;
+    }
+
     // Camera rigs (PLAN_V3 §2.3): chase is the locked default; heli raises
     // the camera for a top-down racing view; trackside shifts the whole world
     // sideways for a broadcast angle. The player's y clamp (playerRender)
@@ -725,6 +743,20 @@ export class Renderer {
     }
     if (arcade && kPlayer >= n) drawPlayerCar(ctx, pp);
     trimRects(this.lastVehiclePositions);
+
+    this.paintOverlay(ctx, dt, arcade, camZ, travelDistance);
+  }
+
+  /** Shared scene overlay: rain streaks + arcade HUD + QA hudState. */
+  private paintOverlay(
+    ctx: CanvasRenderingContext2D,
+    dt: number,
+    arcade: boolean,
+    camZ: number,
+    travelDistance: number,
+  ): void {
+    const { width, height } = this.params;
+    const weather = this.settings.weather;
 
     // Rain streaks over the whole scene, under the HUD.
     if (weather === 'rain' && this.rain) {

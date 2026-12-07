@@ -43,8 +43,8 @@ export interface Settings {
   trackRotation: TrackRotation;
   /** Color theme (keyframe set + HUD accent). Default = chillwave. */
   theme: ThemeId;
-  /** Chase cam, raised heli view, or trackside broadcast angle. */
-  camera: 'chase' | 'heli' | 'trackside';
+  /** Chase cam, raised heli view, trackside broadcast, or overhead drone. */
+  camera: 'chase' | 'heli' | 'trackside' | 'drone';
   /** Player body colour (arcade car). */
   carColor: string;
   /** Joke plate text: A–Z 0–9 + space, max PLATE_MAX chars. */
@@ -138,7 +138,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     hudMap: bool('hudMap', d.hudMap),
     trackRotation: enumOf('trackRotation', ['off', 'auto'] as const, d.trackRotation),
     theme: enumOf('theme', THEME_IDS as readonly ThemeId[], d.theme),
-    camera: enumOf('camera', ['chase', 'heli', 'trackside'] as const, d.camera),
+    camera: enumOf('camera', ['chase', 'heli', 'trackside', 'drone'] as const, d.camera),
     carColor: oneOf(PLAYER_COLORS)(r['carColor']) ? r['carColor'] : d.carColor,
     plateText: sanitizePlate(r['plateText']),
     motionAllowed: bool('motionAllowed', d.motionAllowed),

@@ -473,14 +473,18 @@ try {
   const chasePx = await framePx(`http://127.0.0.1:${PORT}/?mode=arcade&paused=1&clock=fixed&time=12:00&dist=60000`);
   const heliPx = await framePx(`http://127.0.0.1:${PORT}/?mode=arcade&paused=1&clock=fixed&time=12:00&dist=60000&cam=heli`);
   const trackPx = await framePx(`http://127.0.0.1:${PORT}/?mode=arcade&paused=1&clock=fixed&time=12:00&dist=60000&cam=trackside`);
+  const dronePx = await framePx(`http://127.0.0.1:${PORT}/?mode=arcade&paused=1&clock=fixed&time=12:00&dist=60000&cam=drone`);
   let heliDiff = 0;
   let trackDiff = 0;
+  let droneDiff = 0;
   for (let i = 0; i < chasePx.length; i += 4) {
     if (Math.abs(heliPx[i] - chasePx[i]) > 8) heliDiff++;
     if (Math.abs(trackPx[i] - chasePx[i]) > 8) trackDiff++;
+    if (Math.abs(dronePx[i] - chasePx[i]) > 8) droneDiff++;
   }
   check('camera: heli changes the frame', heliDiff > 5000, `px=${heliDiff}`);
   check('camera: trackside changes the frame', trackDiff > 5000, `px=${trackDiff}`);
+  check('camera: drone changes the frame', droneDiff > 5000, `px=${droneDiff}`);
 
   // ---- Car customisation: colour + plate persist and repaint ----
   await page.goto(`http://127.0.0.1:${PORT}/?mode=arcade&clock=fixed&time=12:00`, { waitUntil: 'load' });
