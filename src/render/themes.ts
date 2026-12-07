@@ -309,6 +309,103 @@ const RETRO: readonly Palette[] = [
   },
 ];
 
+/**
+ * Neon (T3): synthwave grid-era art direction. Deep indigo skies with a
+ * hot-pink horizon band, near-black ground, violet road, cyan lane lines,
+ * magenta centre line, near-black facades with dense neon window rows
+ * (windowGlow stays lit all day — the city never goes dark).
+ */
+const NEON: readonly Palette[] = [
+  {
+    t: 270,
+    skyTop: '#0a0620', skyBottom: '#3a1050',
+    groundA: '#0e0a18', groundB: '#0c0814', road: '#1a1030', shoulder: '#241a3c',
+    rumbleA: '#ff2fd6', rumbleB: '#20c8e0', laneLine: '#35f0ff', centerLine: '#ff2fd6',
+    hill: '#140a28', farCity: '#1c1038', facades: ['#0e081c', '#120a22', '#0c0618', '#160c28'],
+    midWindow: '#e02fd0', midRoof: '#180e2e',
+    sun: '#ff6ec8', moon: '#7ef0ff',
+    starAlpha: 0.5, cloud: '#241040', cloudAlpha: 0.5,
+    windowGlow: 1, lampGlow: 1, hazeAlpha: 0.3,
+  },
+  {
+    t: 360,
+    skyTop: '#2a1050', skyBottom: '#ff5fa8',
+    groundA: '#12101c', groundB: '#100e18', road: '#201438', shoulder: '#2a1c44',
+    rumbleA: '#ff3fd6', rumbleB: '#28d8f0', laneLine: '#40f2ff', centerLine: '#ff35d0',
+    hill: '#180c30', farCity: '#221244', facades: ['#140c24', '#180e2a', '#120a20', '#1c1230'],
+    midWindow: '#f03fd0', midRoof: '#1e1034',
+    sun: '#ff7ad0', moon: '#8ef4ff',
+    starAlpha: 0.15, cloud: '#3a1858', cloudAlpha: 0.6,
+    windowGlow: 0.7, lampGlow: 0.8, hazeAlpha: 0.45,
+  },
+  {
+    t: 540,
+    skyTop: '#180a38', skyBottom: '#e0569a',
+    groundA: '#141220', groundB: '#12101c', road: '#241640', shoulder: '#2e1e4c',
+    rumbleA: '#ff45da', rumbleB: '#30e0f4', laneLine: '#48f4ff', centerLine: '#ff3ad2',
+    hill: '#1c1038', farCity: '#26144c', facades: ['#160e26', '#1a102c', '#140c22', '#1e1432'],
+    midWindow: '#e44ad4', midRoof: '#221238',
+    sun: '#ff8ad8', moon: '#8ef4ff',
+    starAlpha: 0.05, cloud: '#422064', cloudAlpha: 0.65,
+    windowGlow: 0.5, lampGlow: 0.5, hazeAlpha: 0.4,
+  },
+  {
+    t: 720,
+    skyTop: '#140834', skyBottom: '#ff6ab8',
+    groundA: '#161426', groundB: '#141222', road: '#261844', shoulder: '#302050',
+    rumbleA: '#ff49dc', rumbleB: '#34e4f8', laneLine: '#4cf6ff', centerLine: '#ff3ed4',
+    hill: '#1e123c', farCity: '#281650', facades: ['#181028', '#1c122e', '#160e24', '#201634'],
+    midWindow: '#e850d8', midRoof: '#24143c',
+    sun: '#ff92dc', moon: '#90f6ff',
+    starAlpha: 0, cloud: '#48246c', cloudAlpha: 0.7,
+    windowGlow: 0.4, lampGlow: 0.45, hazeAlpha: 0.45,
+  },
+  {
+    t: 1020,
+    skyTop: '#1c0a40', skyBottom: '#ff7088',
+    groundA: '#151224', groundB: '#131020', road: '#281a48', shoulder: '#322254',
+    rumbleA: '#ff4ede', rumbleB: '#38e8fc', laneLine: '#50f8ff', centerLine: '#ff42d8',
+    hill: '#201440', farCity: '#2a1854', facades: ['#1a122a', '#1e1430', '#181026', '#221836'],
+    midWindow: '#ec54dc', midRoof: '#281640',
+    sun: '#ff9ae0', moon: '#90f6ff',
+    starAlpha: 0.02, cloud: '#4c2870', cloudAlpha: 0.65,
+    windowGlow: 0.5, lampGlow: 0.5, hazeAlpha: 0.45,
+  },
+  {
+    t: 1140,
+    skyTop: '#12063a', skyBottom: '#ff4fa0',
+    groundA: '#131022', groundB: '#110e1e', road: '#2a1c4a', shoulder: '#342456',
+    rumbleA: '#ff52e0', rumbleB: '#3cecf8', laneLine: '#54faff', centerLine: '#ff46da',
+    hill: '#221644', farCity: '#2c1a58', facades: ['#1c142c', '#201632', '#1a1228', '#241a38'],
+    midWindow: '#f058e0', midRoof: '#2a1844',
+    sun: '#ff64c0', moon: '#8ef4ff',
+    starAlpha: 0.2, cloud: '#482468', cloudAlpha: 0.6,
+    windowGlow: 0.75, lampGlow: 0.85, hazeAlpha: 0.5,
+  },
+  {
+    t: 1260,
+    skyTop: '#08041c', skyBottom: '#2a0f4a',
+    groundA: '#0e0c18', groundB: '#0c0a14', road: '#1c1236', shoulder: '#261a42',
+    rumbleA: '#f03ad0', rumbleB: '#28c8e0', laneLine: '#46f0ff', centerLine: '#f838d4',
+    hill: '#120828', farCity: '#1a0e38', facades: ['#100a1e', '#140c24', '#0e081a', '#180e2a'],
+    midWindow: '#d838c8', midRoof: '#1c1030',
+    sun: '#ff6ec8', moon: '#7ef0ff',
+    starAlpha: 0.6, cloud: '#301450', cloudAlpha: 0.5,
+    windowGlow: 1, lampGlow: 1, hazeAlpha: 0.35,
+  },
+  {
+    t: 1440,
+    skyTop: '#050214', skyBottom: '#1e0a3c',
+    groundA: '#0a0812', groundB: '#080610', road: '#160e2c', shoulder: '#20163a',
+    rumbleA: '#e030c4', rumbleB: '#24bcd6', laneLine: '#40e8ff', centerLine: '#ee30cc',
+    hill: '#0e0620', farCity: '#160c30', facades: ['#0c0818', '#100a1e', '#0a0614', '#140c24'],
+    midWindow: '#c830b8', midRoof: '#180e2a',
+    sun: '#ff6ec8', moon: '#7ef0ff',
+    starAlpha: 0.85, cloud: '#281048', cloudAlpha: 0.45,
+    windowGlow: 1, lampGlow: 1, hazeAlpha: 0.3,
+  },
+];
+
 export const THEMES: readonly ThemeDef[] = [
   {
     id: 'chillwave',
@@ -323,6 +420,13 @@ export const THEMES: readonly ThemeDef[] = [
     tagline: 'Perpetual late-night — smog, neon signage, wet asphalt',
     keyframes: CYBERPUNK,
     accent: '#ff3fa8',
+  },
+  {
+    id: 'neon',
+    name: 'Neon',
+    tagline: 'Synthwave grid era — indigo skies, hot-pink horizon, cyan lanes',
+    keyframes: NEON,
+    accent: '#40f4ff',
   },
   {
     id: 'retro',

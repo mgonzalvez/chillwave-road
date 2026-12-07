@@ -1,7 +1,8 @@
 # SPEC — Color themes (chillwave / cyberpunk / neon / retro / …)
 
-Status: **T1 + T2 implemented** (owner decisions applied, see §7 answers
-below). T3 (neon + polish) remains. Written against HEAD after Phase 13.
+Status: **T1–T3 implemented** (owner decisions applied, see §7 answers
+below): chillwave + cyberpunk + retro (T2) and neon (T3); vaporwave stays a
+deliberate stretch. Written against HEAD after Phase 13.
 Owner decision needed on the open questions in §7 before T1 starts.
 
 ## 1. Goal
@@ -129,8 +130,9 @@ Authoring rules (all themes):
 - [ ] DOM UI accent — `body[data-theme="<id>"]` sets `--accent` (and any
   theme-tinted panel chrome) in `styles.css`; the settings panel border /
   focus ring / links pick it up. Small, do in T1.
-- [ ] HUD accent — `PANEL_ACCENT` becomes a constructor arg from
-  `theme.accent` (speedo numerals, course-name band, toast). T3.
+- [x] HUD accent — `PANEL_ACCENT` becomes a constructor arg from
+  `theme.accent` (speedo numerals, course-name band, toast). Landed in T1
+  (dial faces bake no accent, so no per-theme cache is needed).
 - [ ] CRT overlay tint — optional per theme (retro could warm it). Defer.
 
 Explicitly unchanged: vehicle sprite colours, roadside sprite shapes/colours

@@ -242,6 +242,9 @@ body {
 body[data-theme='cyberpunk'] {
   --ui-accent: #ff3fa8;
 }
+body[data-theme='neon'] {
+  --ui-accent: #40f4ff;
+}
 body[data-theme='retro'] {
   --ui-accent: #ffb03c;
 }

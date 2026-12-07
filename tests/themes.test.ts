@@ -56,6 +56,11 @@ describe('color themes', () => {
     // Cyberpunk keeps lamps/windows lit through midday (perpetual night mood).
     expect(noon('cyberpunk').lampGlow).toBeGreaterThan(0);
     expect(noon('chillwave').lampGlow).toBe(0);
+    // Neon: synthwave signature — cyan lanes vs magenta centre, city never dark.
+    expect(noon('neon').laneLine).toBe('#4cf6ff');
+    expect(noon('neon').centerLine).toBe('#ff3ed4');
+    expect(noon('neon').windowGlow).toBeGreaterThan(0);
+    expect(noon('neon').skyTop).not.toBe(noon('chillwave').skyTop);
   });
 
   it('sanitize falls back on unknown themes; default is chillwave', () => {

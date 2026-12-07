@@ -438,14 +438,18 @@ try {
   // ---- Themes: differential vs default + persistence + body tag ----
   const cyberPx = await skyRegion(`http://127.0.0.1:${PORT}/?mode=screensaver&paused=1&clock=fixed&time=12:00&dist=60000&theme=cyberpunk`);
   const retroPx = await skyRegion(`http://127.0.0.1:${PORT}/?mode=screensaver&paused=1&clock=fixed&time=12:00&dist=60000&theme=retro`);
+  const neonPx = await skyRegion(`http://127.0.0.1:${PORT}/?mode=screensaver&paused=1&clock=fixed&time=12:00&dist=60000&theme=neon`);
   let cyberDiff = 0;
   let retroDiff = 0;
+  let neonDiff = 0;
   for (let i = 0; i < clearPx.length; i += 4) {
     if (Math.abs(cyberPx[i] - clearPx[i]) > 8) cyberDiff++;
     if (Math.abs(retroPx[i] - clearPx[i]) > 8) retroDiff++;
+    if (Math.abs(neonPx[i] - clearPx[i]) > 8) neonDiff++;
   }
   check('theme: cyberpunk changes the frame', cyberDiff > 5000, `px=${cyberDiff}`);
   check('theme: retro changes the frame', retroDiff > 5000, `px=${retroDiff}`);
+  check('theme: neon changes the frame', neonDiff > 5000, `px=${neonDiff}`);
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
   await page.keyboard.press('s');
   await page.waitForTimeout(300);

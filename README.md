@@ -7,8 +7,8 @@ source of truth). TypeScript + Vite + Canvas 2D, all artwork generated
 procedurally at runtime — no external assets, fonts, or network requests.
 
 **Status: feature-complete through Phase 13.3** (dashboard truth, engine
-audio, track rotation), arcade nitro, and color themes T1/T2
-(chillwave / cyberpunk / retro). Two modes: **Screensaver** (default, the
+audio, track rotation), arcade nitro, and color themes T1–T3
+(chillwave / cyberpunk / neon / retro). Two modes: **Screensaver** (default, the
 locked v2 experience) and **Arcade** (opt-in: player car, traffic with real
 contact physics, rivals, laps, HUD, weather). All acceptance checks are
 verified by the QA harness; see the QA table below and the full phase ledger
@@ -56,7 +56,7 @@ node scripts/smoke.mjs                                          # controls smoke
 - Engine audio (settings, off by default): procedural hum tracks the car in
   arcade mode; armed on the first click/keypress per autoplay policy
 - `?dist=`, `?time=`, `?clock=`, `?daylen=`, `?mode=arcade|screensaver`,
-  `?course=`, `?weather=`, `?rot=off|auto`, `?theme=chillwave|cyberpunk|retro`,
+  `?course=`, `?weather=`, `?rot=off|auto`, `?theme=chillwave|cyberpunk|neon|retro`,
   `?paused=1` — QA hooks
   (`paused=1` freezes the sim from frame one — the only valid baseline for
   pixel-diff identity gates; see `scripts/paused-shot.mjs`)
@@ -139,8 +139,9 @@ node scripts/verify-deploy.mjs
 
 | Command | What it proves |
 |---|---|
-| `npm test` | 236 unit tests: projection, route seams, terrain continuity, skyline parallax, palettes, themes, clock, settings sanitisation, lap tracking, route-map closure, HUD gauge math, finish-band gating, course geometry, collision invariants, nitro, track rotation |
-| `node scripts/smoke.mjs` | 61 browser checks: playback/pause, panel reveal+auto-hide+pin, persistence across reload, reduced-motion opt-in, flicker-free pause, resize aspects, background-tab resume, arcade HUD content, lap counting across the seam, finish-furniture visibility, `POS 1/5` at the grid, rotation seam advance, nitro fire/drain/refill, per-theme frame differentials, nitro bottle/panel overlap guard, zero console errors |
+| `npm test` | 238 unit tests: projection, route seams, terrain continuity, skyline parallax, palettes, themes, clock, settings sanitisation, lap tracking, route-map closure, HUD gauge math, finish-band gating, course geometry, collision invariants, nitro, track rotation |
+| `node scripts/smoke.mjs` | 62 browser checks: playback/pause, panel reveal+auto-hide+pin, persistence across reload, reduced-motion opt-in, flicker-free pause, resize aspects, background-tab resume, arcade HUD content, lap counting across the seam, finish-furniture visibility, `POS 1/5` at the grid, rotation seam advance, nitro fire/drain/refill, per-theme frame differentials (cyberpunk / retro / neon), nitro bottle/panel
+overlap guard, zero console errors |
 | `node scripts/endurance.mjs --minutes 3` | long-run stability: monotonic distance (no resets), flat heap, playable fps; captures start/mid/end screenshots |
 | `node scripts/verify-deploy.mjs` | dist loads at root and Pages-style subpath; no external URLs in built assets |
 | `node scripts/shiftcheck.mjs` | skyline parallax stays bounded and seam-continuous across the whole loop |
@@ -183,14 +184,16 @@ in ~8 s, and a bottle held through empty never auto-fires.
 
 ### Color themes
 
-| Chillwave | Cyberpunk | Retro |
-|---|---|---|
-| ![chillwave](docs/p-theme-chillwave.png) | ![cyberpunk](docs/p-theme-cyberpunk.png) | ![retro](docs/p-theme-retro.png) |
+| Chillwave | Cyberpunk | Neon | Retro |
+|---|---|---|---|
+| ![chillwave](docs/p-theme-chillwave.png) | ![cyberpunk](docs/p-theme-cyberpunk.png) | ![neon](docs/p-theme-neon.png) | ![retro](docs/p-theme-retro.png) |
 
-Same dusk moment, three keyframe palettes sampled through the same palette
+Same dusk moment, four keyframe palettes sampled through the same palette
 machinery: chillwave is the default v2 look; cyberpunk is a perpetual
-light-polluted night with magenta markings; retro is a warm 8-bit wash. The
-choice persists and tints the live HUD text (dial faces bake no accent).
+light-polluted night with magenta markings; neon is the synthwave grid-era
+wash (indigo sky, hot-pink horizon, cyan lanes, magenta centre line);
+retro is a warm 8-bit wash. The choice persists and tints the live HUD text
+(dial faces bake no accent).
 
 ### Courses, rivals, weather, gauges (v3 Phase 11)
 

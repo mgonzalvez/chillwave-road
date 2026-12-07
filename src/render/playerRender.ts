@@ -47,7 +47,15 @@ export function drawPlayerCar(ctx: CanvasRenderingContext2D, t: PlayerPaint): vo
   const elevA = t.route.elevations[seg];
   const elevB = t.route.elevations[(seg + 1) % nSeg];
   const worldY = elevA + (elevB - elevA) * tt;
-  const y = p.horizonY + scale * (t.camY - worldY) * halfH;
+  // Downhill clamp (AGENTS invariant 12): on a steep descent the projected
+  // surface falls below the canvas and the car vanishes off the bottom edge
+  // while the road still looks fine. The surface at that depth is off-screen
+  // too, so pinning the car's bottom to the canvas edge still reads as
+  // "on the road"; flat/uphill cases (y < height) are untouched.
+  const y = Math.min(
+    p.horizonY + scale * (t.camY - worldY) * halfH,
+    p.height - 1,
+  );
   // Curve-offset integrator from the camera to the car's depth, sampled by
   // depth (linear in the segment fraction, current curve included) so the
   // sprite sits exactly on the drawn road centreline.
