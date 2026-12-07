@@ -6,13 +6,16 @@ day/night cycle. Built from `endless_drive_build_spec_v2.md` (the spec is the
 source of truth). TypeScript + Vite + Canvas 2D, all artwork generated
 procedurally at runtime — no external assets, fonts, or network requests.
 
-**Status: feature-complete through Phase 13.3** (dashboard truth, engine
-audio, track rotation), arcade nitro, and color themes T1–T3
-(chillwave / cyberpunk / neon / retro). Two modes: **Screensaver** (default, the
+**Status: complete for now (milestone close).** Feature-complete through
+Phase 13.3 (dashboard truth, engine audio, track rotation), arcade nitro,
+color themes T1–T3 (chillwave / cyberpunk / neon / retro), four camera rigs
+(chase / heli / trackside / drone), lane-holding autopilot, and a macOS
+`.saver` screensaver build. Two drive modes: **Screensaver** (default, the
 locked v2 experience) and **Arcade** (opt-in: player car, traffic with real
 contact physics, rivals, laps, HUD, weather). All acceptance checks are
 verified by the QA harness; see the QA table below and the full phase ledger
-in [docs/STATUS.md](docs/STATUS.md).
+in [docs/STATUS.md](docs/STATUS.md). What remains is optional only (vaporwave
+theme; secondary-display saver quirks — see Known limitations).
 
 **Play it live:** <https://mgonzalvez.github.io/chillwave-road/> — no
 install needed; the PWA also works offline after the first load.

@@ -204,12 +204,15 @@ gates (identity captures byte-identical, smoke/audit/endurance green):
 - Prettier deliberately skipped: the codebase is hand-wrapped; a formatter
   would produce a huge rewrap diff with no gate value.
 
-## Open phases
+## Project status
 
-Theme work is complete (T1–T3: chillwave / cyberpunk / neon / retro; vaporwave
-remains a deliberate stretch). PLAN_V3's extras list is fully closed: the two
-last deferrals (cameras, car colour) landed in the polish batch. Remaining
-work is optional polish only.
+**Complete for now (milestone close).** Theme work is complete (T1–T3:
+chillwave / cyberpunk / neon / retro; vaporwave remains a deliberate
+stretch). PLAN_V3's extras list is fully closed: cameras (chase/heli/
+trackside/drone), car colour, lane-holding autopilot, and the macOS
+`.saver` screensaver all landed (main display supported; secondary displays
+documented as a legacy-host limitation, browser-kiosk is the multi-display
+path). The review backlog is closed; remaining work is optional only.
 
 ## Known limitation — platoons around a lane-riding player (arcade)
 
