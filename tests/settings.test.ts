@@ -64,6 +64,19 @@ describe('sanitizeSettings', () => {
     expect(s.hudTacho).toBe(DEFAULT_SETTINGS.hudTacho);
     expect(s.hudMap).toBe(DEFAULT_SETTINGS.hudMap);
   });
+
+  it('sanitizes camera / car colour / plate', () => {
+    expect(DEFAULT_SETTINGS.camera).toBe('chase');
+    expect(DEFAULT_SETTINGS.carColor).toBe('#b03a3a');
+    expect(DEFAULT_SETTINGS.plateText).toBe('PNP4LYF');
+    expect(sanitizeSettings({ camera: 'nope' }).camera).toBe('chase');
+    expect(sanitizeSettings({ camera: 'heli' }).camera).toBe('heli');
+    expect(sanitizeSettings({ carColor: '#ffffff' }).carColor).toBe(DEFAULT_SETTINGS.carColor);
+    expect(sanitizeSettings({ carColor: '#4aa06a' }).carColor).toBe('#4aa06a');
+    expect(sanitizeSettings({ plateText: 'pnp 4lyf extra' }).plateText).toBe('PNP 4LY');
+    expect(sanitizeSettings({ plateText: '!!!' }).plateText).toBe('PNP4LYF');
+    expect(sanitizeSettings({ plateText: 42 }).plateText).toBe('PNP4LYF');
+  });
 });
 
 describe('storage', () => {

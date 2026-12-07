@@ -18,7 +18,8 @@ Acceptance mapping: `docs/ACCEPTANCE.md`.
 npm run dev                      # http://localhost:5173
 npm run build                    # tsc --noEmit + vite build → dist/
 npm run test                     # vitest
-node scripts/smoke.mjs           # 56 browser checks (needs a build)
+node scripts/smoke.mjs           # 67 browser checks (needs a build)
+node scripts/gate-check.sh       # one-command screensaver identity gate
 node scripts/endurance.mjs --minutes 3
 node scripts/verify-deploy.mjs   # root + subpath + no external URLs
 node scripts/shiftcheck.mjs      # parallax bounds/seam
@@ -28,7 +29,8 @@ node scripts/paused-shot.mjs --query "clock=fixed&time=12:00&dist=100000" --out 
 
 QA URL hooks: `?debug=1`, `?dist=`, `?time=`, `?clock=`, `?daylen=`,
 `?mode=arcade|screensaver`, `?course=<id>`, `?weather=clear|fog|rain`,
-`?rot=off|auto`, `?theme=chillwave|cyberpunk|neon|retro`, `?paused=1`. Arcade
+`?rot=off|auto`, `?theme=chillwave|cyberpunk|neon|retro`,
+`?cam=chase|heli|trackside`, `?paused=1`. Arcade
 nitro: hold `N`/`Shift` or the `#nitro-btn` bottle (arcade only; the
 screensaver has no bottle and its pixels carry zero trace of it).
 
@@ -94,7 +96,11 @@ screensaver has no bottle and its pixels carry zero trace of it).
 12. **Chase cam**: camera pans 80% of the player's lateral offset
    (`camX = lateral * roadHalfWidth * 0.8` into `paintSegmentRows`); the
    sprite keeps the remaining 20%. PLAYER_Z must project the car above the
-   canvas bottom: surface y = horizonY + (cameraDepth / PLAYER_Z) * halfH.
+   canvas bottom: surface y = horizonY + (cameraDepth / PLAYER_Z) * halfH,
+   **clamped to `height − 18`** so steep descents (and the heli rig) never
+   push the car off-screen or behind the nitro gauge. Camera rigs
+   (`settings.camera`): chase (locked default), heli (cameraHeight ×2.2),
+   trackside (fixed `0.9 × roadHalfWidth` pan replacing the chase pan).
 13. **Arcade furniture is arcade-only**: the finish band (`finishOn` frame
    flag), gantry, laps and HUD are gated on `settings.mode === 'arcade'`;
    screensaver frames must carry zero trace of them (identity gate). The

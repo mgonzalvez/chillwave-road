@@ -50,6 +50,9 @@ node scripts/smoke.mjs                                          # controls smoke
 - **N** / **Shift** — hold for the nitro boost (arcade only): a cyan HUD
   gauge plus a bottle button in the **lower left** (kept clear of the
   settings panel); drains, refills, and cuts out if held through empty
+- **Camera** (settings): Chase (default), Heli (raised racing view) or
+  Trackside (broadcast angle); **Arcade car** (settings): body colour +
+  joke plate text (sanitised, max 7 chars — default `PNP4LYF`)
 - Move the pointer — reveals the settings panel; it auto-hides after ~3 s
   (stays open while the pointer is inside it)
 - `?debug=1` URL parameter — FPS / distance / speed / city-shift / clock overlay
@@ -57,7 +60,7 @@ node scripts/smoke.mjs                                          # controls smoke
   arcade mode; armed on the first click/keypress per autoplay policy
 - `?dist=`, `?time=`, `?clock=`, `?daylen=`, `?mode=arcade|screensaver`,
   `?course=`, `?weather=`, `?rot=off|auto`, `?theme=chillwave|cyberpunk|neon|retro`,
-  `?paused=1` — QA hooks
+  `?cam=chase|heli|trackside`, `?paused=1` — QA hooks
   (`paused=1` freezes the sim from frame one — the only valid baseline for
   pixel-diff identity gates; see `scripts/paused-shot.mjs`)
 
@@ -139,9 +142,10 @@ node scripts/verify-deploy.mjs
 
 | Command | What it proves |
 |---|---|
-| `npm test` | 238 unit tests: projection, route seams, terrain continuity, skyline parallax, palettes, themes, clock, settings sanitisation, lap tracking, route-map closure, HUD gauge math, finish-band gating, course geometry, collision invariants, nitro, track rotation |
-| `node scripts/smoke.mjs` | 62 browser checks: playback/pause, panel reveal+auto-hide+pin, persistence across reload, reduced-motion opt-in, flicker-free pause, resize aspects, background-tab resume, arcade HUD content, lap counting across the seam, finish-furniture visibility, `POS 1/5` at the grid, rotation seam advance, nitro fire/drain/refill, per-theme frame differentials (cyberpunk / retro / neon), nitro bottle/panel
-overlap guard, zero console errors |
+| `npm test` | 244 unit tests: projection, route seams, terrain continuity, skyline parallax, palettes, themes, clock, settings sanitisation, lap tracking, route-map closure, HUD gauge math, finish-band gating, course geometry, collision invariants, nitro, track rotation |
+| `node scripts/smoke.mjs` | 67 browser checks: playback/pause, panel reveal+auto-hide+pin, persistence across reload, reduced-motion opt-in, flicker-free pause, resize aspects, background-tab resume, arcade HUD content, lap counting across the seam, finish-furniture visibility, `POS 1/5` at the grid, rotation seam advance, nitro fire/drain/refill, per-theme frame differentials (cyberpunk / retro / neon), camera-rig + car
+customisation gates, nitro bottle/panel overlap guard, zero console errors |
+| `./scripts/gate-check.sh` | one-command screensaver identity gate: paused captures vs `shots/gatecheck-*.png` baselines (first run writes them) |
 | `node scripts/endurance.mjs --minutes 3` | long-run stability: monotonic distance (no resets), flat heap, playable fps; captures start/mid/end screenshots |
 | `node scripts/verify-deploy.mjs` | dist loads at root and Pages-style subpath; no external URLs in built assets |
 | `node scripts/shiftcheck.mjs` | skyline parallax stays bounded and seam-continuous across the whole loop |
@@ -226,6 +230,18 @@ best lap, toggleable speedometer / tachometer / route-map inset, and a lap
 strip — all arcade-only. Screensaver mode stays byte-identical (paused
 capture diffed day + night across the Phase 10 boundary).
 
+### Camera rigs + custom car
+
+| Trackside (broadcast) | Heli (raised) |
+|---|---|
+| ![trackside](docs/p-camera-trackside.png) | ![heli](docs/p-camera-heli.png) |
+
+Three rigs: chase (the locked default), heli (camera ×2.2 for a top-down
+racing view) and trackside (fixed shoulder pan — the road sweeps past the
+camera, very Top Gear). The hero coupe takes a body colour and a joke plate
+(`PNP4LYF` by default) from the settings panel; the plate is drawn with the
+bitmap font on a full-width band.
+
 ## Known limitations
 
 - The 1 px yellow centre line reads "stepped" at some distances — inherent
@@ -233,5 +249,6 @@ capture diffed day + night across the Phase 10 boundary).
 - PWA ships as manifest + generated icons + service worker (network-first
   navigations, cache-first hashed assets); install needs a secure context and
   one online load.
-- Broadcast/heli cam and car/plate customisation are deliberate deferrals
-  (see docs/STATUS.md); everything else in the review backlog has landed.
+- The PLAN_V3 extras list is fully closed (cameras, car/plate, headlights,
+  rivals, weather, audio, photo mode, PWA). Prettier is deliberately skipped:
+  the codebase is hand-wrapped and a formatter would churn the whole repo.

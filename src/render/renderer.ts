@@ -11,7 +11,7 @@
  */
 
 import { DEFAULTS, DETAIL_PRESETS, FEATURES, PROJECTION, ROAD, WEATHER } from '../config';
-import { clamp, wrapMod } from '../math/interpolation';
+import { wrapMod } from '../math/interpolation';
 import type { Settings } from '../settings';
 import { createProjectionParams, type ProjectionParams } from '../math/projection';
 import { createRng } from '../world/seededRandom';
@@ -33,6 +33,13 @@ import { paintSegmentSprites } from './roadside';
 import { buildSkyline, computeCurvatureShift, drawSkyline, type SkylineLayers } from './skyline';
 import { createSprites, type SpriteSet } from './sprites';
 import {
+  paintSky,
+  createStarField,
+  createCloudBanks,
+  type Star,
+  type Cloud,
+} from './sky';
+import {
   createTraffic,
   updateTraffic,
   LANE_OFFSETS,
@@ -51,6 +58,7 @@ import { resolvePlayerContacts } from '../sim/collisions';
 import {
   buildPlayerSprites,
   buildVehicleSprites,
+  type PlayerSprites,
   type VehicleSprite,
 } from './vehicles';
 import { createLapTracker, reanchorTracker, updateLaps, type LapTracker } from '../sim/laps';
@@ -81,18 +89,6 @@ import { createRivals, gridRivals, racePosition } from '../world/rivals';
 const GANTRY_SPAN = 2.6;
 
 const frames: SegmentFrame[] = [];
-
-interface Star {
-  x: number;
-  y: number;
-  brightness: number;
-}
-
-interface Cloud {
-  x: number;
-  y: number;
-  rects: { dx: number; dy: number; w: number; h: number }[];
-}
 
 export class Renderer {
   route!: Route;
@@ -125,7 +121,7 @@ export class Renderer {
   private readonly trafficRng = createRng(DEFAULTS.worldSeed + 99);
   private readonly vehicleSprites: VehicleSprite[][];
   private readonly buckets: TrafficVehicle[][] = [];
-  private readonly playerSprites = buildPlayerSprites();
+  private playerSprites: PlayerSprites;
   private readonly gantry = buildGantry();
   private hud: Hud | null = null;
   /** Lap state (arcade): live object, mutated in place — QA hook. */
@@ -204,6 +200,7 @@ export class Renderer {
       horizonFraction: PROJECTION.horizonFraction,
     });
     this.initWorld();
+    this.playerSprites = buildPlayerSprites(settings.carColor, settings.plateText);
     this.skyline = this.buildSkylineFor(paletteAt(720, this.theme.keyframes));
     this.vehicleSprites = buildVehicleSprites();
     // Paint contexts reused per frame (no per-frame object allocation).
@@ -290,27 +287,8 @@ export class Renderer {
     this.hazeOn = detail.haze;
 
     // Seeded static star field and cloud banks (no per-frame RNG).
-    const starRng = createRng(DEFAULTS.worldSeed + 3);
-    this.stars = Array.from({ length: detail.stars }, () => ({
-      x: starRng.int(0, this.params.width - 1),
-      y: starRng.int(0, this.params.horizonY - 8),
-      brightness: starRng.range(0.4, 1),
-    }));
-
-    const cloudRng = createRng(DEFAULTS.worldSeed + 4);
-    this.clouds = Array.from({ length: detail.clouds }, () => {
-      const w = cloudRng.int(16, 34);
-      const rects = [
-        { dx: 0, dy: 0, w, h: cloudRng.int(3, 4) },
-        { dx: cloudRng.int(2, 6), dy: -cloudRng.int(2, 3), w: cloudRng.int(8, Math.max(9, w - 8)), h: 3 },
-        { dx: cloudRng.int(4, 10), dy: -cloudRng.int(4, 5), w: cloudRng.int(5, 10), h: 2 },
-      ];
-      return {
-        x: cloudRng.int(0, 767),
-        y: cloudRng.int(12, this.params.horizonY - 34),
-        rects,
-      };
-    });
+    this.stars = createStarField(this.params, detail.stars);
+    this.clouds = createCloudBanks(this.params, detail.clouds);
   }
 
   /** Apply a new settings object (spec §10 controls). */
@@ -342,6 +320,12 @@ export class Renderer {
       this.theme = themeById(s.theme);
       this.hud?.setAccent(this.theme.accent);
       this.hud?.markDirty();
+    }
+    if (s.carColor !== prev.carColor || s.plateText !== prev.plateText) {
+      // Rebuild the hero coupe offscreen; the paint context picks it up on
+      // the next frame (no per-frame cost).
+      this.playerSprites = buildPlayerSprites(s.carColor, s.plateText);
+      this.playerPaint.sprites = this.playerSprites;
     }
     if (s.trafficDensity !== prev.trafficDensity) {
       this.traffic = this.allTraffic.slice(0, s.trafficDensity);
@@ -588,7 +572,14 @@ export class Renderer {
         this.stepSim(SIM_STEP, camZ, travelDistance, arcade);
       }
     }
-    const camY = PROJECTION.cameraHeight + elevationAt(this.route, camZ);
+    // Camera rigs (PLAN_V3 §2.3): chase is the locked default; heli raises
+    // the camera for a top-down racing view; trackside shifts the whole world
+    // sideways for a broadcast angle. The player's y clamp (playerRender)
+    // keeps the car on-screen in all three.
+    const camMode = this.settings.camera;
+    const camHeight =
+      camMode === 'heli' ? PROJECTION.cameraHeight * 2.2 : PROJECTION.cameraHeight;
+    const camY = camHeight + elevationAt(this.route, camZ);
 
     // Rebuild skyline silhouettes only when the quantised palette shifts.
     const key = skylinePaletteKey(palette);
@@ -614,40 +605,15 @@ export class Renderer {
     // Sky gradient over the whole frame: ground bands paint over everything
     // below the farthest projected row, so no unpainted (transparent) rows
     // remain between the skyline base and the first ground band.
-    const grad = ctx.createLinearGradient(0, 0, 0, horizonY + 1);
-    grad.addColorStop(0, palette.skyTop);
-    grad.addColorStop(1, palette.skyBottom);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, height);
-
-    // Stars (static field, no twinkle; fade in after dusk).
-    if (this.showStars && palette.starAlpha > 0.02) {
-      ctx.fillStyle = '#e8ecf2';
-      for (const s of this.stars) {
-        ctx.globalAlpha = palette.starAlpha * s.brightness;
-        ctx.fillRect(s.x, s.y, 1, 1);
-      }
-      ctx.globalAlpha = 1;
-    }
-
-    // Sun and moon on gentle arcs, faded near the horizon.
-    this.drawCelestial(ctx, palette);
-
-    // Cloud banks with independent slow drift.
-    if (this.showClouds && palette.cloudAlpha > 0.02) {
-      const drift = minutes * 0.5;
-      ctx.fillStyle = palette.cloud;
-      ctx.globalAlpha = palette.cloudAlpha;
-      for (const c of this.clouds) {
-        const cx = ((c.x + drift) % 768 + 768) % 768;
-        for (const k of [-1, 0, 1]) {
-          const bx = cx + k * 768;
-          if (bx > width || bx + 40 < 0) continue;
-          for (const r of c.rects) ctx.fillRect(bx + r.dx, c.y + r.dy, r.w, r.h);
-        }
-      }
-      ctx.globalAlpha = 1;
-    }
+    paintSky(ctx, {
+      params: this.params,
+      palette,
+      stars: this.stars,
+      clouds: this.clouds,
+      showStars: this.showStars,
+      showClouds: this.showClouds,
+      minutes,
+    });
 
     // Perpetual city: hills → far city → mid city (+ window glow).
     const cityShift = this.skylineShift[segmentIndexAt(camZ, this.route)];
@@ -711,8 +677,14 @@ export class Renderer {
     );
     resetRects();
     resetMarkingChain();
-    // Chase cam: the camera pans partially with the player's lateral offset.
-    const camX = arcade ? this.playerState.lateral * this.params.roadHalfWidth * 0.8 : 0;
+    // Chase cam: the camera pans partially with the player's lateral offset;
+    // trackside replaces the pan with a fixed shoulder offset.
+    const camX =
+      camMode === 'trackside'
+        ? this.params.roadHalfWidth * 0.9
+        : arcade
+          ? this.playerState.lateral * this.params.roadHalfWidth * 0.8
+          : 0;
     // Refresh the reused paint contexts (no per-frame allocation).
     const tp = this.trafficPaint;
     tp.route = this.route;
@@ -817,53 +789,5 @@ export class Renderer {
     const sx = Math.round(cx - screenW / 2);
     const sy = Math.round(f.yN - screenH);
     ctx.drawImage(this.gantry, sx, sy, screenW, screenH);
-  }
-
-
-
-
-  /** Pixel-disc sun/moon with palette-driven tint and horizon fade. */
-  private drawCelestial(ctx: CanvasRenderingContext2D, palette: Palette): void {
-    const { width, horizonY } = this.params;
-    const minutes = palette.t;
-
-    // Sun: 05:30 → 19:30.
-    const sunT = (minutes - 330) / 840;
-    if (sunT > 0 && sunT < 1) {
-      const elev = Math.sin(Math.PI * sunT);
-      const x = Math.round(30 + (width - 60) * sunT);
-      const y = Math.round(horizonY - 6 - elev * (horizonY - 26));
-      const alpha = clamp(elev * 3, 0, 1);
-      this.drawDisc(ctx, x, y, 4, palette.sun, alpha);
-      this.drawDisc(ctx, x, y, 2, mixColors(palette.sun, '#ffffff', 0.55), alpha);
-    }
-
-    // Moon: 19:30 → 05:30 (wraps midnight).
-    const moonT = ((((minutes - 1170) % 1440) + 1440) % 1440) / 600;
-    if (moonT > 0 && moonT < 1) {
-      const elev = Math.sin(Math.PI * moonT);
-      const x = Math.round(40 + (width - 80) * moonT);
-      const y = Math.round(horizonY - 8 - elev * (horizonY - 34));
-      const alpha = clamp(elev * 3, 0, 1);
-      this.drawDisc(ctx, x, y, 3, palette.moon, alpha);
-      this.drawDisc(ctx, x, y, 1, mixColors(palette.moon, '#ffffff', 0.3), alpha);
-    }
-  }
-
-  private drawDisc(
-    ctx: CanvasRenderingContext2D,
-    cx: number,
-    cy: number,
-    r: number,
-    color: string,
-    alpha: number,
-  ): void {
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = color;
-    for (let dy = -r; dy <= r; dy++) {
-      const w = Math.floor(Math.sqrt(r * r - dy * dy));
-      ctx.fillRect(cx - w, cy + dy, 2 * w + 1, 1);
-    }
-    ctx.globalAlpha = 1;
   }
 }

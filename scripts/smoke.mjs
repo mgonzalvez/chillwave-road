@@ -460,6 +460,52 @@ try {
   const bodyTheme = await page.evaluate(() => document.body.dataset.theme);
   check('theme sets body[data-theme]', bodyTheme === 'retro', String(bodyTheme));
   await page.selectOption('#settings-panel select[aria-label="Color theme"]', 'chillwave');
+
+  // ---- Camera rigs: each mode re-frames the arcade frame ----
+  const framePx = async (url) => {
+    await page.goto(url, { waitUntil: 'load' });
+    await page.waitForTimeout(600);
+    return page.evaluate(() => {
+      const ctx = document.querySelector('#screen').getContext('2d');
+      return Array.from(ctx.getImageData(0, 0, 384, 216).data);
+    });
+  };
+  const chasePx = await framePx(`http://127.0.0.1:${PORT}/?mode=arcade&paused=1&clock=fixed&time=12:00&dist=60000`);
+  const heliPx = await framePx(`http://127.0.0.1:${PORT}/?mode=arcade&paused=1&clock=fixed&time=12:00&dist=60000&cam=heli`);
+  const trackPx = await framePx(`http://127.0.0.1:${PORT}/?mode=arcade&paused=1&clock=fixed&time=12:00&dist=60000&cam=trackside`);
+  let heliDiff = 0;
+  let trackDiff = 0;
+  for (let i = 0; i < chasePx.length; i += 4) {
+    if (Math.abs(heliPx[i] - chasePx[i]) > 8) heliDiff++;
+    if (Math.abs(trackPx[i] - chasePx[i]) > 8) trackDiff++;
+  }
+  check('camera: heli changes the frame', heliDiff > 5000, `px=${heliDiff}`);
+  check('camera: trackside changes the frame', trackDiff > 5000, `px=${trackDiff}`);
+
+  // ---- Car customisation: colour + plate persist and repaint ----
+  await page.goto(`http://127.0.0.1:${PORT}/?mode=arcade&clock=fixed&time=12:00`, { waitUntil: 'load' });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('s');
+  await page.waitForTimeout(300);
+  await page.selectOption('#settings-panel select[aria-label="Car colour"]', '#4aa06a');
+  await page.waitForTimeout(200);
+  await page.fill('#setting-plate', 'test plate');
+  await page.waitForTimeout(200);
+  const storedCar = await readStored();
+  check('car colour persists to storage', storedCar?.carColor === '#4aa06a', JSON.stringify(storedCar?.carColor));
+  check('plate sanitises + persists', storedCar?.plateText === 'TEST PL', JSON.stringify(storedCar?.plateText));
+  const mintPx = await framePx(`http://127.0.0.1:${PORT}/?mode=arcade&paused=1&clock=fixed&time=12:00&dist=60000`);
+  let carDiff = 0;
+  for (let i = 0; i < chasePx.length; i += 4) {
+    if (Math.abs(mintPx[i] - chasePx[i]) > 8) carDiff++;
+  }
+  check('car colour repaints the frame', carDiff > 200, `px=${carDiff}`);
+  await page.evaluate(() => {
+    localStorage.setItem('chillwave-road.settings.v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('chillwave-road.settings.v1') || '{}'), carColor: '#b03a3a', plateText: 'PNP4LYF' }));
+  });
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.keyboard.press('s');
   // selectOption leaves focus on the select and the 's' guard ignores it —
   // blur first so the panel actually closes before the a11y section runs.
   await page.evaluate(() => document.activeElement && document.activeElement.blur());

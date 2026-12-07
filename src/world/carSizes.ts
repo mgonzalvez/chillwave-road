@@ -14,5 +14,5 @@ export const VEHICLE_WORLD_H = [152, 152, 163, 121, 182, 142, 173];
 export const VEHICLE_WORLD_L = [460, 400, 480, 440, 470, 500, 560];
 
 export const PLAYER_WORLD_W = 280; // same footprint as a sedan
-export const PLAYER_WORLD_H = 151;
+export const PLAYER_WORLD_H = 149; // 32×17 sprite × 8.75 (square pixels)
 export const PLAYER_WORLD_L = 450;

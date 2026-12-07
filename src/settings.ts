@@ -6,6 +6,7 @@
 import type { ClockMode } from './sim/clock';
 import type { DetailLevel } from './config';
 import { COURSE_IDS, type CourseId } from './world/courses';
+import { DEFAULT_CAR_COLOR, DEFAULT_PLATE, PLAYER_COLORS, PLATE_MAX } from './render/vehicles';
 import type { TrackRotation } from './world/trackRotation';
 import { THEME_IDS, type ThemeId } from './render/themes';
 
@@ -42,6 +43,12 @@ export interface Settings {
   trackRotation: TrackRotation;
   /** Color theme (keyframe set + HUD accent). Default = chillwave. */
   theme: ThemeId;
+  /** Chase cam, raised heli view, or trackside broadcast angle. */
+  camera: 'chase' | 'heli' | 'trackside';
+  /** Player body colour (arcade car). */
+  carColor: string;
+  /** Joke plate text: A–Z 0–9 + space, max PLATE_MAX chars. */
+  plateText: string;
   /** User opt-in to full animation when the OS prefers reduced motion. */
   motionAllowed: boolean;
 }
@@ -70,6 +77,9 @@ export const DEFAULT_SETTINGS: Settings = {
   hudMap: true,
   trackRotation: 'auto',
   theme: 'chillwave',
+  camera: 'chase',
+  carColor: DEFAULT_CAR_COLOR,
+  plateText: DEFAULT_PLATE,
   motionAllowed: false,
 };
 
@@ -79,6 +89,13 @@ const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.is
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 const oneOf = <T extends string | number>(values: readonly T[]): Checker<T> =>
   (v): v is T => typeof v === 'string' || typeof v === 'number' ? (values as readonly unknown[]).includes(v) : false;
+
+/** Plate text: uppercase, [A-Z0-9 ] only, capped at PLATE_MAX, never empty. */
+export function sanitizePlate(raw: unknown): string {
+  if (typeof raw !== 'string') return DEFAULT_PLATE;
+  const cleaned = raw.toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim().slice(0, PLATE_MAX);
+  return cleaned.length > 0 ? cleaned : DEFAULT_PLATE;
+}
 
 /**
  * Validate an unknown (e.g. localStorage JSON) value field-by-field. Any
@@ -121,6 +138,9 @@ export function sanitizeSettings(raw: unknown): Settings {
     hudMap: bool('hudMap', d.hudMap),
     trackRotation: enumOf('trackRotation', ['off', 'auto'] as const, d.trackRotation),
     theme: enumOf('theme', THEME_IDS as readonly ThemeId[], d.theme),
+    camera: enumOf('camera', ['chase', 'heli', 'trackside'] as const, d.camera),
+    carColor: oneOf(PLAYER_COLORS)(r['carColor']) ? r['carColor'] : d.carColor,
+    plateText: sanitizePlate(r['plateText']),
     motionAllowed: bool('motionAllowed', d.motionAllowed),
   };
 }

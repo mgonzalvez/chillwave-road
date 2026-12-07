@@ -74,7 +74,7 @@ describe('player car projection', () => {
   it('steep downhill: the car stays on screen instead of vanishing', () => {
     // camY − worldY = 5200 → unclamped surface y ≈ 480, far off-canvas.
     const r = paint(-4000, 1200);
-    expect(r.y + r.h).toBeLessThanOrEqual(216);
-    expect(r.y + r.h).toBeGreaterThan(150); // still a real car, not degenerate
+    expect(r.y + r.h).toBe(198); // clamped above the nitro gauge
+    expect(r.y).toBeLessThan(198);
   });
 });

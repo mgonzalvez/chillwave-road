@@ -5,9 +5,10 @@
  * app can merge, persist and apply changes in one place.
  */
 
-import { DAY_LENGTHS, type Settings } from '../settings';
+import { DAY_LENGTHS, sanitizePlate, type Settings } from '../settings';
 import { COURSES } from '../world/courses';
 import { THEMES } from '../render/themes';
+import { PLAYER_COLORS, PLATE_MAX } from '../render/vehicles';
 import { formatClock } from '../sim/clock';
 
 export interface SettingsCallbacks {
@@ -160,6 +161,24 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     cb.onChange({ theme: theme.value as Settings['theme'] });
   });
 
+  // Camera rig -----------------------------------------------------------
+  const camera = document.createElement('select');
+  camera.setAttribute('aria-label', 'Camera');
+  for (const [v, t] of [
+    ['chase', 'Chase'],
+    ['heli', 'Heli (raised)'],
+    ['trackside', 'Trackside (broadcast)'],
+  ] as const) {
+    const opt = document.createElement('option');
+    opt.value = v;
+    opt.textContent = t;
+    camera.append(opt);
+  }
+  camera.addEventListener('change', () => {
+    interact();
+    cb.onChange({ camera: camera.value as Settings['camera'] });
+  });
+
   // Weather -------------------------------------------------------------
   const weather = document.createElement('select');
   weather.setAttribute('aria-label', 'Weather');
@@ -309,6 +328,36 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
   hudTitle.textContent = 'Arcade HUD';
   hudSection.append(hudTitle, hudChecks);
 
+  // Arcade car customisation (player only — hidden outside arcade).
+  const carColor = document.createElement('select');
+  carColor.setAttribute('aria-label', 'Car colour');
+  for (const c of PLAYER_COLORS) {
+    const opt = document.createElement('option');
+    opt.value = c;
+    opt.textContent = c;
+    carColor.append(opt);
+  }
+  carColor.addEventListener('change', () => {
+    interact();
+    cb.onChange({ carColor: carColor.value });
+  });
+  const plateInput = document.createElement('input');
+  plateInput.type = 'text';
+  plateInput.id = 'setting-plate';
+  plateInput.setAttribute('aria-label', 'Plate text');
+  plateInput.maxLength = PLATE_MAX;
+  plateInput.spellcheck = false;
+  plateInput.addEventListener('input', () => {
+    interact();
+    cb.onChange({ plateText: sanitizePlate(plateInput.value) });
+  });
+  const carSection = document.createElement('div');
+  carSection.className = 'hud-section';
+  const carTitle = document.createElement('p');
+  carTitle.className = 'hud-title';
+  carTitle.textContent = 'Arcade car';
+  carSection.append(row('Colour', carColor), row('Plate', plateInput));
+
   // Buttons ---------------------------------------------------------------
   const pauseBtn = document.createElement('button');
   pauseBtn.type = 'button';
@@ -351,12 +400,14 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     row('Course', profile),
     row('Track rotation', rotation),
     row('Color theme', theme),
+    row('Camera', camera),
     row('Detail', detail),
     row('Target fps', fps),
     row('Traffic', density),
     row('Mode', driveMode),
     manualLabel,
     hudSection,
+    carSection,
     checks,
     buttons,
     rmNote,
@@ -379,6 +430,9 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     profile.value = s.course;
     rotation.value = s.trackRotation;
     theme.value = s.theme;
+    camera.value = s.camera;
+    carColor.value = s.carColor;
+    plateInput.value = s.plateText;
     weather.value = s.weather;
     detail.value = s.detail;
     fps.value = String(s.targetFps);
@@ -390,6 +444,7 @@ export function createSettingsPanel(cb: SettingsCallbacks): SettingsPanel {
     driveMode.value = s.mode;
     manualCheck.checked = s.manualDrive;
     hudSection.hidden = s.mode !== 'arcade';
+    carSection.hidden = s.mode !== 'arcade';
     hudInputs.hudSpeedo.checked = s.hudSpeedo;
     hudInputs.hudTacho.checked = s.hudTacho;
     hudInputs.hudMap.checked = s.hudMap;

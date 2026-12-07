@@ -46,8 +46,8 @@ nearest-neighbour. Two modes:
 
 ## Gates (current)
 
-- `npx vitest run` — **238 tests**
-- `node scripts/smoke.mjs` — 62 browser checks, all PASS (incl. `POS 1/5` at
+- `npx vitest run` — **244 tests**
+- `node scripts/smoke.mjs` — 67 browser checks, all PASS (incl. `POS 1/5` at
   the grid — paused capture, the only deterministic moment — the rotation
   seam gate, the nitro gates, and per-theme frame differentials +
   persistence + `body[data-theme]`)
@@ -159,19 +159,33 @@ gates (identity captures byte-identical, smoke/audit/endurance green):
    clean frame, clock frozen), PWA manifest + generated icons + service
    worker. Headlights and weather landed in Phase 11.
 
-## Still open (deliberate deferrals)
+## Closed deferrals (this batch)
 
-- **Broadcast/heli cam** (spec §2.3): a second camera rig is a large
-  renderer change for a view most players never use. Deferred until a
-  concrete use (e.g. a replay mode) justifies it.
-- **Car/plate customisation** (spec §2.6): needs a player-sprite variant
-  factory across classes/frames; deferred for the same cost/benefit reason.
+- **Broadcast/heli cam** (PLAN_V3 §2.3): landed as `settings.camera`
+  (`chase | heli | trackside`), arcade-friendly in both modes, `?cam=` hook.
+  Trackside = fixed shoulder pan (broadcast angle); heli = cameraHeight ×2.2.
+- **Car/plate customisation** (PLAN_V3 §2.6): landed as `settings.carColor`
+  (6 colours) + `settings.plateText` (sanitised joke plate, default
+  `PNP4LYF`); the hero coupe is now a 32×17 sprite with a full-width plate
+  band drawn with the bitmap font; sprites rebuild offscreen on change.
+
+## Polish batch (same commit)
+
+- QA URL hooks extracted to pure `controls/qa.ts` (+ `tests/qa.test.ts`);
+  `?dist=` no longer reads `Number(null) === 0` as "jump to 0".
+- Renderer split: sky layer (gradient/stars/celestial/clouds) moved to
+  `render/sky.ts`; byte-identical screensaver captures via gate-check.
+- `scripts/gate-check.sh`: one-command identity gate (paused captures vs
+  `shots/gatecheck-*.png` baselines; first run writes them).
+- Prettier deliberately skipped: the codebase is hand-wrapped; a formatter
+  would produce a huge rewrap diff with no gate value.
 
 ## Open phases
 
 Theme work is complete (T1–T3: chillwave / cyberpunk / neon / retro; vaporwave
-remains a deliberate stretch). What is left is the two deliberate deferrals
-above, which close out PLAN_V3.
+remains a deliberate stretch). PLAN_V3's extras list is fully closed: the two
+last deferrals (cameras, car/plate) landed in the polish batch. Remaining
+work is optional polish only.
 
 ## Known limitation — platoons around a lane-riding player (arcade)
 

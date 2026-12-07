@@ -50,11 +50,12 @@ export function drawPlayerCar(ctx: CanvasRenderingContext2D, t: PlayerPaint): vo
   // Downhill clamp (AGENTS invariant 12): on a steep descent the projected
   // surface falls below the canvas and the car vanishes off the bottom edge
   // while the road still looks fine. The surface at that depth is off-screen
-  // too, so pinning the car's bottom to the canvas edge still reads as
-  // "on the road"; flat/uphill cases (y < height) are untouched.
+  // too, so pinning the car's bottom near the edge still reads as "on the
+  // road"; the margin keeps it clear of the nitro gauge (rows ~199–211).
+  // Flat/uphill cases (y < clamp) are untouched.
   const y = Math.min(
     p.horizonY + scale * (t.camY - worldY) * halfH,
-    p.height - 1,
+    p.height - 18,
   );
   // Curve-offset integrator from the camera to the car's depth, sampled by
   // depth (linear in the segment fraction, current curve included) so the

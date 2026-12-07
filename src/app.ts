@@ -15,13 +15,13 @@
 import { DEFAULTS, MAX_DELTA_SECONDS, SPEED } from './config';
 import { EngineAudio } from './audio/engine';
 import { createSettingsPanel, type SettingsPanel } from './controls/settings';
+import { parseQa } from './controls/qa';
 import { loadSettings, saveSettings } from './controls/storage';
 import { createDebugOverlay, type DebugOverlay } from './debug/overlay';
 import { Renderer } from './render/renderer';
 import { SimClock, formatClock } from './sim/clock';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
-import { COURSE_IDS, type CourseId } from './world/courses';
-import { THEME_IDS } from './render/themes';
+
 
 const UI_HIDE_MS = 3000;
 
@@ -60,41 +60,9 @@ export class ChillwaveApp {
     canvas.width = DEFAULTS.logicalWidth;
     canvas.height = DEFAULTS.logicalHeight;
 
-    // Settings: persisted store first, then URL QA overrides.
-    this.settings = loadSettings();
-    const query = new URLSearchParams(location.search);
-    const time = query.get('time');
-    if (time) {
-      const [h, m] = time.split(':').map(Number);
-      if (Number.isFinite(h) && Number.isFinite(m)) this.settings.timeMinutes = h * 60 + m;
-    }
-    const clockMode = query.get('clock');
-    if (clockMode === 'simulated' || clockMode === 'fixed' || clockMode === 'system') {
-      this.settings.clockMode = clockMode;
-    }
-    const daylen = Number(query.get('daylen'));
-    if (Number.isFinite(daylen) && daylen > 0) this.settings.dayLengthMinutes = daylen;
-    // QA hook: force the drive mode without touching persisted settings.
-    const mode = query.get('mode');
-    if (mode === 'screensaver' || mode === 'arcade') this.settings.mode = mode;
-    // QA hook: force a course for map/road screenshots.
-    const course = query.get('course');
-    if (course && COURSE_IDS.includes(course as CourseId)) {
-      this.settings.course = course as CourseId;
-    }
-    const weather = query.get('weather');
-    if (weather === 'clear' || weather === 'fog' || weather === 'rain') {
-      this.settings.weather = weather;
-    }
-    // QA hook: force track rotation (off for lap-seam/lap-count gates that
-    // must not have the track advance under them).
-    const rot = query.get('rot');
-    if (rot === 'off' || rot === 'auto') this.settings.trackRotation = rot;
-    // QA hook: force a color theme (differential smoke + gallery captures).
-    const theme = query.get('theme');
-    if (theme && THEME_IDS.includes(theme)) {
-      this.settings.theme = theme as Settings['theme'];
-    }
+    // Settings: persisted store first, then URL QA overrides (qa.ts).
+    const qa = parseQa(new URLSearchParams(location.search));
+    this.settings = { ...loadSettings(), ...qa.settings };
 
     this.renderer = new Renderer(this.settings);
     this.clock = new SimClock(
@@ -104,18 +72,17 @@ export class ChillwaveApp {
     );
 
     this.debug = createDebugOverlay();
-    this.debugEnabled = query.has('debug');
+    this.debugEnabled = qa.debug;
     if (this.debugEnabled) this.debug.el.hidden = false;
-    const dist = Number(query.get('dist'));
-    if (Number.isFinite(dist) && dist >= 0) {
-      this.travelDistance = dist;
+    if (qa.dist !== null) {
+      this.travelDistance = qa.dist;
       // Lap counting anchors to the CURRENT distance so a QA jump can
       // never fire a phantom seam crossing on the first frame.
-      this.renderer.reanchorLaps(dist);
+      this.renderer.reanchorLaps(qa.dist);
     }
     // QA hook: start paused (stash-and-diff captures need deterministic
     // frames; see AGENTS.md invariant 6).
-    if (query.has('paused')) this.paused = true;
+    if (qa.paused) this.paused = true;
 
     this.panel = createSettingsPanel({
       onChange: (patch) => this.applyPatch(patch),
