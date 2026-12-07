@@ -183,6 +183,11 @@ gates (identity captures byte-identical, smoke/audit/endurance green):
   in a world-space transform (world origin, off-screen) — it now translates
   to the player's world position like traffic; unit tests cover ribbon +
   player + traffic fills.
+- Autopilot lane-keeping: centrifugal feed-forward cancels the bend push
+  (proportional-only control rode the edge), `curveAt` now anchors at the
+  player's nose instead of loop position 0, and the drone marker shows the
+  player's true lateral (`__cwrHud.lateral`). Hairpin Hollow probe: lateral
+  stays in ±0.25 with 0% shoulder time; regression test in carPhysics.
 - Prettier deliberately skipped: the codebase is hand-wrapped; a formatter
   would produce a huge rewrap diff with no gate value.
 

@@ -244,8 +244,9 @@ capture diffed day + night across the Phase 10 boundary).
 Four rigs: chase (the locked default), heli (camera ×2.2 for a top-down
 racing view), trackside (fixed shoulder pan — the road sweeps past the
 camera, very Top Gear) and drone (a true overhead view: the designed
-course loop drawn as a scrolling ribbon with traffic markers, heading-up
-on the player). The hero coupe takes a body colour and a joke plate
+course loop drawn as a north-up scrolling ribbon — a fixed track the cars
+move along, drawn as top-down car markers oriented with the track, with the
+player marker in its true lane). The hero coupe takes a body colour and a joke plate
 (`PNP4LYF` by default) from the settings panel; the plate is drawn with the
 bitmap font on a full-width band.
 

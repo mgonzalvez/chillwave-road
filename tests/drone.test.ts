@@ -103,14 +103,14 @@ describe('drone cam', () => {
     paintDrone(ctx, {
       view,
       playerPos: 1000,
-      fleet: [{ cls: 0, color: 0, laneOff: 0.25, pos: 1500 } as never],
+      fleet: [{ cls: 0, color: 1, laneOff: 0.25, pos: 1500 } as never],
       playerColor: '#b03a3a',
       flame: 0,
       palette: PALETTE,
       width: 384,
       height: 216,
     });
-    const body = ctx.fills.find((f) => f.w === 280 && f.h === 460 && f.style !== '#b03a3a');
+    const body = ctx.fills.find((f) => f.w === 280 && f.h === 460 && f.style === '#c96a2e');
     expect(body).toBeDefined();
   });
 });

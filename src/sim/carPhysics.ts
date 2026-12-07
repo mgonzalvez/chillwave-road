@@ -127,7 +127,8 @@ export function updatePlayer(
   }
 
   // ---- lateral ---------------------------------------------------------
-  const curve = env.curveAt(0); // curvature under the camera ≈ under the car
+  const curve = env.curveAt(0); // curvature under the player's nose (pos is
+  // relative to the nose; the renderer anchors it at camZ + PLAYER_Z)
   const push = centrifugal(curve, state.speed) * dt;
 
   // Abort a lane change if the target lane became occupied mid-maneuver
@@ -187,7 +188,13 @@ export function updatePlayer(
       }
     }
     const targetLat = laneOffsets[state.targetLane];
-    steer = clamp((targetLat - state.lateral) * 3, -1, 1);
+    // Feed-forward: cancel this frame's centrifugal push so the car tracks
+    // the lane centre instead of riding the edge on bends — the proportional
+    // term alone settles at a curve-proportional bias (shoulder-riding).
+    const hold =
+      centrifugal(curve, state.speed) /
+      (STEER_RATE * (0.3 + 0.7 * speedRatio));
+    steer = clamp((targetLat - state.lateral) * 3 - hold, -1, 1);
   }
 
   state.lateral += steer * STEER_RATE * dt * (0.3 + 0.7 * speedRatio);

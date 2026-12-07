@@ -145,7 +145,7 @@ export class Renderer {
   private lastClockMinutes: number | null = null;
   private readonly stepper: Stepper = createStepper();
   /** Live HUD diagnostics (QA hook via window.__cwrHud). */
-  readonly hudState = { drawn: false, kph: 0, lap: 1, pos: 1, field: 1, courseId: '', routeLength: 0 };
+  readonly hudState = { drawn: false, kph: 0, lap: 1, pos: 1, field: 1, courseId: '', routeLength: 0, lateral: 0 };
   private readonly hudScratch: HudState = {
     kph: 0, gear: 1, rpm: 0, lap: 1, lapTime: 0, bestLap: null, mapProgress: 0,
     courseName: '',
@@ -470,8 +470,10 @@ export class Renderer {
       updatePlayer(this.playerState, dt, this.playerInput, {
         routeLength: this.route.length,
         laneOffsets: LANE_OFFSETS,
-        curveAt: (pos) =>
-          this.route.curves[wrapMod(Math.floor(pos / segLen), nSeg)],
+        curveAt: (rel) =>
+          this.route.curves[
+            wrapMod(Math.floor((camZ + PLAYER_Z + rel) / segLen), nSeg)
+          ],
         traffic: ahead,
         cruise: SPEED.baseUnitsPerSecond *
           this.settings.speedMultiplier *
@@ -582,6 +584,7 @@ export class Renderer {
         fleet: this.fleet,
         playerColor: this.settings.carColor,
         flame: this.nitro.flame,
+        lateral: this.playerState.lateral,
         palette,
         width,
         height,
@@ -798,6 +801,7 @@ export class Renderer {
     this.hudState.field = this.hudScratch.field;
     this.hudState.courseId = this.effectiveCourseId();
     this.hudState.routeLength = this.route.length;
+    this.hudState.lateral = this.playerState.lateral;
   }
 
   /**

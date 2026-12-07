@@ -5,8 +5,10 @@
  * DESIGNED course loop (resampleLoop, same spline as the 3D bends and the
  * HUD map), scaled so one segment equals ROAD.segmentLength world units.
  *
- * The view centres on the player and rotates so their heading points up:
- * the road ribbon scrolls past and traffic/rivals are dots-on-road markers.
+ * The view centres on the player but stays NORTH-UP: the track reads as a
+ * fixed ribbon and cars move along it (a heading-up rotation made every
+ * marker read as a slowly turning square). Cars are top-down markers
+ * (body/cabin/nose) oriented along the track heading.
  * Pure fill/stroke canvas work, no per-frame allocation beyond the reused
  * path scratch.
  */
@@ -66,13 +68,15 @@ export interface DronePaint {
   playerColor: string;
   /** Nitro flame 0..1. */
   flame: number;
+  /** Player lateral offset (road-half-width fractions); default 0. */
+  lateral?: number;
   palette: Palette;
   width: number;
   height: number;
 }
 
-/** px per world unit: road (2000u) reads ~64px, ~7k units visible vertically. */
-const K = 0.032;
+/** px per world unit: road (2000u) reads ~80px, ~5.4k units visible vertically. */
+const K = 0.04;
 
 function lerpPos(z: number, lateral: number, view: DroneView): [number, number, number] {
   const segLen = ROAD.segmentLength;
@@ -97,14 +101,21 @@ export function paintDrone(ctx: CanvasRenderingContext2D, p: DronePaint): void {
   const { width, height } = p;
   const segLen = ROAD.segmentLength;
   const n = p.view.n;
-  const [px, py, ph] = lerpPos(p.playerPos, 0, p.view);
+  const [px, py] = lerpPos(p.playerPos, 0, p.view);
+  const [qx, qy, qh] = lerpPos(
+    p.playerPos,
+    (p.lateral ?? 0) * PROJECTION.roadHalfWidth,
+    p.view,
+  );
 
   ctx.fillStyle = p.palette.groundA;
   ctx.fillRect(0, 0, width, height);
 
   ctx.save();
   ctx.translate(Math.round(width / 2), Math.round(height * 0.62));
-  ctx.rotate(-ph - Math.PI / 2);
+  // North-up: the track stays fixed on screen and cars move along it (a
+  // heading-up world rotation made every marker read as a slowly turning
+  // square). Only translation follows the player.
   ctx.scale(K, K);
   ctx.translate(-px, -py);
   // From here on: world units, player at origin facing up.
@@ -169,34 +180,51 @@ export function paintDrone(ctx: CanvasRenderingContext2D, p: DronePaint): void {
     ctx.lineDashOffset = 0;
   }
 
-  // Traffic + rivals as rotated markers.
+  // Traffic + rivals as top-down car markers oriented along the track.
   for (const v of p.fleet) {
     const [vx, vy, vh] = lerpPos(v.pos, v.laneOff * PROJECTION.roadHalfWidth, p.view);
     const color = VEHICLE_COLORS[v.color] ?? '#888888';
     ctx.save();
     ctx.translate(vx, vy);
-    ctx.rotate(vh);
-    ctx.fillStyle = mixColors(color, '#0a0e18', 0.15);
-    ctx.fillRect(-140, -230, 280, 460);
+    ctx.rotate(vh + Math.PI / 2);
+    carMarker(ctx, color);
     ctx.restore();
   }
 
-  // Player at their world position (the user-space origin is world 0,0;
-  // translate(-px,-py) only re-centres the view, so the marker must be
-  // drawn at px,py like the traffic markers are).
+  // Player: same marker in the chosen colour, nose along the heading,
+  // nitro flames hanging off the rear. Shows the TRUE lane so the view
+  // stays honest about lane-keeping.
   ctx.save();
-  ctx.translate(px, py);
+  ctx.translate(qx, qy);
+  ctx.rotate(qh + Math.PI / 2);
   if (p.flame > 0.01) {
     ctx.fillStyle = '#ff8a3c';
     ctx.fillRect(-110, 230, 220, Math.round(260 * p.flame));
     ctx.fillStyle = '#fff3c4';
     ctx.fillRect(-70, 230, 140, Math.round(120 * p.flame));
   }
-  ctx.fillStyle = p.playerColor;
-  ctx.fillRect(-140, -230, 280, 460);
-  ctx.fillStyle = mixColors(p.playerColor, '#000000', 0.35);
-  ctx.fillRect(-140, -230, 280, 90); // nose shade
+  carMarker(ctx, p.playerColor);
   ctx.restore();
 
   ctx.restore();
+}
+
+/**
+ * Top-down car marker in local units, nose at −y: body, cabin glass band and
+ * a nose shade — enough anatomy to read as a car at ~10×16 px instead of a
+ * bare square.
+ */
+function carMarker(ctx: CanvasRenderingContext2D, color: string): void {
+  ctx.fillStyle = color;
+  ctx.fillRect(-140, -230, 280, 460); // body
+  ctx.fillStyle = '#232e46'; // windshield + greenhouse, ahead of centre
+  ctx.fillRect(-100, -160, 200, 150);
+  ctx.fillStyle = mixColors(color, '#ffffff', 0.18); // roof band
+  ctx.fillRect(-100, -10, 200, 70);
+  ctx.fillStyle = '#232e46'; // rear glass
+  ctx.fillRect(-90, 60, 180, 60);
+  ctx.fillStyle = mixColors(color, '#000000', 0.35);
+  ctx.fillRect(-140, -230, 280, 70); // nose shade
+  ctx.fillStyle = mixColors(color, '#ffffff', 0.22);
+  ctx.fillRect(-140, 160, 280, 70); // tail highlight
 }

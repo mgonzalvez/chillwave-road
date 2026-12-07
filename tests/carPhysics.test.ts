@@ -52,6 +52,21 @@ describe('autopilot', () => {
     expect(s.speed).toBeCloseTo(5000, -1);
   });
 
+  it('holds the lane centre under constant hairpin curvature', () => {
+    // Regression: without the centrifugal feed-forward the proportional
+    // term settles at a curve-proportional bias (shoulder-riding on bends).
+    const s = createPlayerState(2);
+    s.lateral = LANE_OFFSETS[2]; // skip the initial lane-acquisition transient
+    const env = baseEnv({ curveAt: () => 6 });
+    let maxDev = 0;
+    for (let t = 0; t < 20; t += DT) {
+      updatePlayer(s, DT, NO_INPUT, env);
+      maxDev = Math.max(maxDev, Math.abs(s.lateral - LANE_OFFSETS[2]));
+      expect(Math.abs(s.lateral)).toBeLessThan(0.8);
+    }
+    expect(maxDev).toBeLessThan(0.06);
+  });
+
   it('changes lane when blocked behind a slow leader', () => {
     const s = createPlayerState(2);
     s.lateral = LANE_OFFSETS[2];

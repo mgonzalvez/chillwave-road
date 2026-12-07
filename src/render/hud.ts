@@ -69,6 +69,8 @@ export interface HudState {
   mapProgress: number;
   /** Course name, labelled under the map inset. */
   courseName: string;
+  /** Player lateral offset (road-half-width fractions) — QA hook. */
+  lateral?: number;
   /** Race position and field size (arcade rivals). */
   pos: number;
   field: number;
