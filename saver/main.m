@@ -87,7 +87,7 @@ static NSString *CWRMime(NSString *path) {
 
 @end
 
-@interface ChillwaveRoadView : ScreenSaverView
+@interface ChillwaveRoadView : ScreenSaverView <WKNavigationDelegate>
 @property (nonatomic, strong) WKWebView *web;
 @end
 
@@ -121,8 +121,19 @@ static NSString *CWRMime(NSString *path) {
     }
   }
   if (!webRoot) return nil;  // missing payload — refuse to load, don't show black
+  // Arcade mode is opt-in via a marker file next to web/ (survives rebuilds;
+  // see README). Absent = the locked screensaver mode.
+  NSString *marker = [[webRoot stringByAppendingPathComponent:@"../arcade-mode"]
+      stringByStandardizingPath];
+  BOOL arcade =
+      [[NSFileManager defaultManager] fileExistsAtPath:marker];
+  NSLog(@"CWR init preview=%d arcade=%d webRoot=%@", isPreview, arcade, webRoot);
 
   WKWebViewConfiguration *config = [[WKWebViewConfiguration alloc] init];
+  // No user-gesture gate: lets the page start a silent audio assertion right
+  // after load (holds WebKit's foreground ProcessAssertion so secondary-
+  // display instances are not suspended to black after a few seconds).
+  config.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
   CWRSchemeHandler *handler = [[CWRSchemeHandler alloc] init];
   handler.root = webRoot;
   [config setURLSchemeHandler:handler forURLScheme:@"chillwave"];
@@ -131,9 +142,11 @@ static NSString *CWRMime(NSString *path) {
       [[WKWebView alloc] initWithFrame:self.bounds configuration:config];
   web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   [web setValue:@NO forKey:@"drawsBackground"];
+  web.navigationDelegate = self;
   [web loadRequest:[NSURLRequest
-                       requestWithURL:[NSURL
-                                           URLWithString:@"chillwave://app/index.html"]]];
+                       requestWithURL:[NSURL URLWithString:
+                                           arcade ? @"chillwave://app/index.html?mode=arcade"
+                                                  : @"chillwave://app/index.html"]]];
   [self addSubview:web];
   self.web = web;
   return self;
@@ -144,10 +157,23 @@ static NSString *CWRMime(NSString *path) {
   // pause requestAnimationFrame in the extension's occluded/hidden
   // visibility state (still-frame Preview), so pump the web app's frame
   // loop from here; the app dedupes against its own rAF loop.
+  static int n = 0;
+  if (n < 20) NSLog(@"CWR animateOneFrame #%d", ++n);
   if (self.web) {
     [self.web evaluateJavaScript:@"window.__cwrTick && window.__cwrTick()"
-                completionHandler:nil];
+                completionHandler:^(id result, NSError *error) {
+                  if (error) NSLog(@"CWR eval err %@", error);
+                }];
   }
+}
+
+- (void)webView:(WKWebView *)webView
+    didFinishNavigation:(WKNavigation *)navigation {
+  // Silent AudioContext loop: holds WebKit's foreground process assertion so
+  // the page is not suspended (destroyRenderingResources → black) on
+  // secondary-display instances. Gain is zero — nothing is audible.
+  if (!self.web) return;
+  [self.web evaluateJavaScript:@"if (!window.__cwrSilent) { window.__cwrSilent = true; try { const ac = new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(); const g = ac.createGain(); g.gain.value = 0; o.connect(g); g.connect(ac.destination); o.start(); } catch (e) {} }" completionHandler:nil];
 }
 
 @end

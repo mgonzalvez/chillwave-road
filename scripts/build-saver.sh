@@ -20,9 +20,18 @@ mkdir -p "$BUNDLE/Contents/MacOS" "$BUNDLE/Contents/Resources/web"
 # ObjC host (not Swift): the savers proven to load on modern macOS are ObjC
 # bundles, and Swift ObjC-class registration inside a dlopen'd bundle
 # executable proved unreliable (listed in System Settings, black Preview).
-clang -O -fobjc-arc -bundle -x objective-c saver/main.m \
-  -o "$BUNDLE/Contents/MacOS/ChillwaveRoad" \
+# Universal (x86_64 + arm64): the legacy screensaver host sometimes runs the
+# appex slice under Rosetta (observed: legacyScreenSaver-x86_64 compositing a
+# secondary display), and an arm64-only bundle fails to dlopen there (black).
+clang -O -fobjc-arc -bundle -arch x86_64 -x objective-c saver/main.m \
+  -o "$BUNDLE/.exe-x86_64" \
   -framework ScreenSaver -framework WebKit -framework Cocoa
+clang -O -fobjc-arc -bundle -arch arm64 -x objective-c saver/main.m \
+  -o "$BUNDLE/.exe-arm64" \
+  -framework ScreenSaver -framework WebKit -framework Cocoa
+lipo -create "$BUNDLE/.exe-x86_64" "$BUNDLE/.exe-arm64" \
+  -output "$BUNDLE/Contents/MacOS/ChillwaveRoad"
+rm -f "$BUNDLE/.exe-x86_64" "$BUNDLE/.exe-arm64"
 
 swiftc -O saver/selftest.swift \
   -o build/saver-selftest \
@@ -63,11 +72,19 @@ cat > "$BUNDLE/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-# Install for the current user.
+# Install for the current user, preserving the arcade-mode marker across
+# reinstalls (the bundle dir is rebuilt from scratch).
 DEST="$HOME/Library/Screen Savers"
 mkdir -p "$DEST"
+KEEP_ARCADE=no
+if [ -e "$DEST/ChillwaveRoad.saver/Contents/Resources/arcade-mode" ]; then
+  KEEP_ARCADE=yes
+fi
 rm -rf "$DEST/ChillwaveRoad.saver"
 cp -R "$BUNDLE" "$DEST/"
+if [ "$KEEP_ARCADE" = yes ]; then
+  touch "$DEST/ChillwaveRoad.saver/Contents/Resources/arcade-mode"
+fi
 
 echo "built  $BUNDLE"
 echo "saved  $DEST/ChillwaveRoad.saver"

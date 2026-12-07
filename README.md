@@ -156,6 +156,24 @@ npm run build && ./scripts/build-saver.sh   # rebuild + install
 
 Then pick it in System Settings → Screen Saver.
 
+**Arcade mode** is opt-in via a marker file (the engine's own store is
+separate from the browser's, so this is the toggle):
+
+```bash
+SAVER="$HOME/Library/Screen Savers/ChillwaveRoad.saver"
+touch "$SAVER/Contents/Resources/arcade-mode"   # on: autopilot race
+rm     "$SAVER/Contents/Resources/arcade-mode"   # off: locked screensaver
+```
+
+Re-running `build-saver.sh` preserves the marker across reinstalls.
+
+**Known limits:** the System Settings *Preview* pane may show a still frame
+(the engine does not animate preview windows — `animateOneFrame` only runs
+in a real saver session); secondary displays have historically been flaky
+under the legacy host (Rosetta slices, WebKit suspension) — a silent audio
+assertion now holds the page, but if a second display still misbehaves, the
+built-in display is the supported surface.
+
 ## QA harness
 
 | Command | What it proves |
