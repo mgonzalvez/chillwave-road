@@ -71,7 +71,7 @@ DispatchQueue.main.asyncAfter(deadline: .now() + 7.0) {
     FileHandle.standardError.write(Data("no WKWebView in the view tree\n".utf8))
     exit(1)
   }
-  web.evaluateJavaScript("JSON.stringify([document.readyState, !!document.querySelector(\"canvas\"), document.querySelector(\"canvas\")?.width])") { result, err in
+  web.evaluateJavaScript("JSON.stringify([document.readyState, !!document.querySelector(\"canvas\"), document.querySelector(\"canvas\")?.width, typeof window.__cwrTick])") { result, err in
     print("webstate:", result ?? "nil", "err:", String(describing: err))
     web.takeSnapshot(with: nil) { image, _ in
     guard let image, let tiff = image.tiffRepresentation,

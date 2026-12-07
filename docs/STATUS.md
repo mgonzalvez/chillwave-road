@@ -197,7 +197,10 @@ gates (identity captures byte-identical, smoke/audit/endurance green):
   installs to ~/Library/Screen Savers for System Settings selection. The
   host is Objective-C linked with `-bundle` (MH_BUNDLE, the Mach-O type of
   the savers the legacy loader is proven to load — Aerial, DeveloperExcuses);
-  a plain executable links into a black Preview.
+  a plain executable links into a black Preview. The host pumps
+  `window.__cwrTick` from animateOneFrame (60 Hz): WebKit pauses rAF in the
+  extension's occluded/hidden visibility state (still-frame Preview), and
+  the app dedupes against its own rAF loop, so both drivers coexist.
 - Prettier deliberately skipped: the codebase is hand-wrapped; a formatter
   would produce a huge rewrap diff with no gate value.
 

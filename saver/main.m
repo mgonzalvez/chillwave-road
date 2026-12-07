@@ -88,6 +88,7 @@ static NSString *CWRMime(NSString *path) {
 @end
 
 @interface ChillwaveRoadView : ScreenSaverView
+@property (nonatomic, strong) WKWebView *web;
 @end
 
 @implementation ChillwaveRoadView
@@ -134,11 +135,19 @@ static NSString *CWRMime(NSString *path) {
                        requestWithURL:[NSURL
                                            URLWithString:@"chillwave://app/index.html"]]];
   [self addSubview:web];
+  self.web = web;
   return self;
 }
 
 - (void)animateOneFrame {
-  // The web app animates itself; the engine just needs the tick rate.
+  // The engine drives this at animationTimeInterval (60 Hz). WebKit can
+  // pause requestAnimationFrame in the extension's occluded/hidden
+  // visibility state (still-frame Preview), so pump the web app's frame
+  // loop from here; the app dedupes against its own rAF loop.
+  if (self.web) {
+    [self.web evaluateJavaScript:@"window.__cwrTick && window.__cwrTick()"
+                completionHandler:nil];
+  }
 }
 
 @end

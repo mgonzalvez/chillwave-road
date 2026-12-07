@@ -167,6 +167,13 @@ document.body.classList.toggle('crt', this.settings.crt);
       this.renderer.nitro;
     (window as unknown as { __cwrLaps?: unknown }).__cwrLaps = this.renderer.lapTracker;
     (window as unknown as { __cwrHud?: unknown }).__cwrHud = this.renderer.hudState;
+    // External frame pump: the macOS screensaver host calls this from
+    // animateOneFrame (WebKit pauses rAF in extension visibility states).
+    (window as unknown as { __cwrTick?: unknown }).__cwrTick = (
+      time?: number,
+    ): void => {
+      this.tick(time ?? performance.now());
+    };
   }
 
   // ---------------------------------------------------------------- settings
@@ -381,7 +388,17 @@ document.body.classList.toggle('crt', this.settings.crt);
 
   private frame = (time: number): void => {
     requestAnimationFrame(this.frame);
+    this.tick(time);
+  };
 
+  /**
+   * Render one frame. Deduped by the target-fps cap below, so both drivers
+   * stay correct: the rAF loop (browsers) and `window.__cwrTick` — the macOS
+   * screensaver host pumps that from animateOneFrame, because WebKit can
+   * pause rAF entirely in the extension's occluded/hidden visibility state
+   * (observed: still frame in Screen Saver Preview).
+   */
+  private tick(time: number): void {
     if (this.lastRenderTime === 0) {
       this.lastRenderTime = time;
       return;
