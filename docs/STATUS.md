@@ -194,7 +194,10 @@ gates (identity captures byte-identical, smoke/audit/endurance green):
   `.saver` bundle (Swift ScreenSaverView + WKWebView) hosting the built
   site; custom scheme handler serves the ES modules (file:// CORS-blocks
   them); selftest harness snapshots the WebView as headless render proof;
-  installs to ~/Library/Screen Savers for System Settings selection.
+  installs to ~/Library/Screen Savers for System Settings selection. The
+  host is Objective-C linked with `-bundle` (MH_BUNDLE, the Mach-O type of
+  the savers the legacy loader is proven to load — Aerial, DeveloperExcuses);
+  a plain executable links into a black Preview.
 - Prettier deliberately skipped: the codebase is hand-wrapped; a formatter
   would produce a huge rewrap diff with no gate value.
 

@@ -17,7 +17,10 @@ BUNDLE="build/ChillwaveRoad.saver"
 rm -rf "$BUNDLE"
 mkdir -p "$BUNDLE/Contents/MacOS" "$BUNDLE/Contents/Resources/web"
 
-swiftc -O saver/main.swift \
+# ObjC host (not Swift): the savers proven to load on modern macOS are ObjC
+# bundles, and Swift ObjC-class registration inside a dlopen'd bundle
+# executable proved unreliable (listed in System Settings, black Preview).
+clang -O -fobjc-arc -bundle -x objective-c saver/main.m \
   -o "$BUNDLE/Contents/MacOS/ChillwaveRoad" \
   -framework ScreenSaver -framework WebKit -framework Cocoa
 
