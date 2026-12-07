@@ -46,7 +46,7 @@ nearest-neighbour. Two modes:
 ## Gates (current)
 
 - `npx vitest run` — **236 tests**
-- `node scripts/smoke.mjs` — 60 browser checks, all PASS (incl. `POS 1/5` at
+- `node scripts/smoke.mjs` — 61 browser checks, all PASS (incl. `POS 1/5` at
   the grid — paused capture, the only deterministic moment — the rotation
   seam gate, the nitro gates, and per-theme frame differentials +
   persistence + `body[data-theme]`)

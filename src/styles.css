@@ -193,10 +193,13 @@ body.photo #debug-overlay {
   display: none !important;
 }
 
-/* Nitro bottle button (arcade only): hold to boost. */
+/* Nitro bottle button (arcade only): hold to boost. Bottom-LEFT: the
+   settings panel owns the bottom-right corner, and the bottle is always
+   visible while the panel auto-hides — stacking them made the panel
+   unreachable while driving. */
 #nitro-btn {
   position: fixed;
-  right: 18px;
+  left: 18px;
   bottom: 18px;
   z-index: 12;
   width: 34px;

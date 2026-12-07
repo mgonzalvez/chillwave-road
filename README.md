@@ -6,8 +6,13 @@ day/night cycle. Built from `endless_drive_build_spec_v2.md` (the spec is the
 source of truth). TypeScript + Vite + Canvas 2D, all artwork generated
 procedurally at runtime — no external assets, fonts, or network requests.
 
-**Status: complete (Phases 1–6).** All spec §14/§17 acceptance checks are
-verified by the QA harness; see the QA table in `README.md`.
+**Status: feature-complete through Phase 13.3** (dashboard truth, engine
+audio, track rotation), arcade nitro, and color themes T1/T2
+(chillwave / cyberpunk / retro). Two modes: **Screensaver** (default, the
+locked v2 experience) and **Arcade** (opt-in: player car, traffic with real
+contact physics, rivals, laps, HUD, weather). All acceptance checks are
+verified by the QA harness; see the QA table below and the full phase ledger
+in [docs/STATUS.md](docs/STATUS.md).
 
 ## Run
 
@@ -55,12 +60,13 @@ Roadside trees in three sizes and billboards with original pixel-font puns
 (GONZ COLA — MORE PIXEL! · KERNING & SONS — TRACKING 1991 · …) plus rare
 easter-egg signs referencing the portfolio (GONZHOME / LAUNCHPAD / PNPDAILY).
 Trees and billboards crossfade between day and night variants with the
-lighting cycle. The Road select also offers a **Curvy (alpine)** profile with
-stronger sweeps and bigger hills.
+lighting cycle. The Road select offers four designed circuits (see gallery
+below), each driving both the 3D bends and the HUD route map.
 
-Settings (speed, day length, time mode, time-of-day scrubber, road profile,
-detail, target fps, stars/clouds/city-lights/CRT, traffic density) persist in
-localStorage and survive corrupt or blocked storage.
+Settings (speed, day length, time mode, time-of-day scrubber, course, detail,
+target fps, stars/clouds/city-lights/CRT, traffic density, drive mode, weather,
+theme, track rotation) persist in localStorage and survive corrupt or blocked
+storage.
 
 Ambient traffic: 0–8 vehicles (sedan, coupe, hatch, pickup, van, semi, bus in
 eight colors; default 10) with car-following and lane changes; taillights glow
@@ -77,8 +83,15 @@ shows an opt-in note; resuming records the choice and starts the animation.
 - `src/math/projection.ts` — pure pseudo-3D projection (unit-tested)
 - `src/world/route.ts` — seamless looping route; markings derive from world
   distance and are continuous across the loop seam (unit-tested)
-- `src/world/terrain.ts` — seeded, C1-continuous curvature + seamless
-  sinusoid elevation profiles
+- `src/world/terrain.ts` — seeded, seamless sinusoid elevation profiles
+- `src/world/courses.ts` — four designed top-down loops; curvature is derived
+  from the map (no RNG curvature walk), so the map IS the loop
+- `src/world/traffic.ts` — ambient traffic: car-following, lane changes,
+  occlusion-correct bucketing
+- `src/sim/carPhysics.ts` + `src/sim/collisions.ts` — arcade player physics
+  and contact resolution, pure and deterministic (unit-tested)
+- `src/render/themes.ts` — color-theme keyframe sets (chillwave / cyberpunk /
+  retro) sampled through the same palette machinery
 - `src/world/features.ts` — world-position-bound roadside descriptors
 - `src/render/road.ts` — row-rasterised segment strips (`fillRect` only, so
   pixel edges stay hard and crisp at any scale)
@@ -119,8 +132,8 @@ node scripts/verify-deploy.mjs
 
 | Command | What it proves |
 |---|---|
-| `npm test` | 206 unit tests: projection, route seams, terrain continuity, skyline parallax, palettes, clock, settings sanitisation, lap tracking, route-map closure, HUD gauge math, finish-band gating |
-| `node scripts/smoke.mjs` | 39 browser checks: playback/pause, panel reveal+auto-hide+pin, persistence across reload, reduced-motion opt-in, flicker-free pause, resize aspects, background-tab resume, arcade HUD content, lap counting across the seam, finish-furniture visibility, zero console errors |
+| `npm test` | 236 unit tests: projection, route seams, terrain continuity, skyline parallax, palettes, themes, clock, settings sanitisation, lap tracking, route-map closure, HUD gauge math, finish-band gating, course geometry, collision invariants, nitro, track rotation |
+| `node scripts/smoke.mjs` | 61 browser checks: playback/pause, panel reveal+auto-hide+pin, persistence across reload, reduced-motion opt-in, flicker-free pause, resize aspects, background-tab resume, arcade HUD content, lap counting across the seam, finish-furniture visibility, `POS 1/5` at the grid, rotation seam advance, nitro fire/drain/refill, per-theme frame differentials, nitro bottle/panel overlap guard, zero console errors |
 | `node scripts/endurance.mjs --minutes 3` | long-run stability: monotonic distance (no resets), flat heap, playable fps; captures start/mid/end screenshots |
 | `node scripts/verify-deploy.mjs` | dist loads at root and Pages-style subpath; no external URLs in built assets |
 | `node scripts/shiftcheck.mjs` | skyline parallax stays bounded and seam-continuous across the whole loop |
