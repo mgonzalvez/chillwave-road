@@ -213,6 +213,7 @@ trackside/drone), car colour, lane-holding autopilot, and the macOS
 `.saver` screensaver all landed (main display supported; secondary displays
 documented as a legacy-host limitation, browser-kiosk is the multi-display
 path). The review backlog is closed; remaining work is optional only.
+Visual-humor/easter-egg ideas are parked in [docs/EASTER_EGGS.md](EASTER_EGGS.md).
 
 ## Known limitation — platoons around a lane-riding player (arcade)
 
